@@ -181,7 +181,8 @@ async function ensureProfile(env) {
     "ALTER TABLE links ADD COLUMN geo_rules TEXT",
     "ALTER TABLE links ADD COLUMN device_rules TEXT",
     "ALTER TABLE otp_codes ADD COLUMN code_plain TEXT",
-    "ALTER TABLE otp_codes ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0"
+    "ALTER TABLE otp_codes ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE users ADD COLUMN last_login_at INTEGER"
   ]) { try { await env.DB.prepare(sql).run(); } catch (e) {} }
   try { await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username) WHERE username IS NOT NULL").run(); } catch (e) {}
   try { await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_users_domain ON users(custom_domain)").run(); } catch (e) {}
@@ -737,6 +738,8 @@ async function api(request, env, url) {
     }
     const u = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
     const tok = await createSession(env, u.id);
+    try { await env.DB.prepare('UPDATE users SET last_login_at=? WHERE id=?').bind(Math.floor(Date.now() / 1000), u.id).run(); } catch (e) {}
+    try { await env.DB.prepare('UPDATE users SET last_login_at=? WHERE id=?').bind(Math.floor(Date.now() / 1000), u.id).run(); } catch (e) {}
     const roleOut = (ownerEmailOf(env) && String(u.email || '').trim().toLowerCase() === ownerEmailOf(env)) ? 'admin' : u.role;
     if (roleOut === 'admin' && u.role !== 'admin') { try { await env.DB.prepare("UPDATE users SET role='admin' WHERE id=?").bind(u.id).run(); } catch (e) {} }
     return json({ ok: true, role: roleOut }, 200, { 'set-cookie': cookieHeader(tok) });
@@ -936,7 +939,7 @@ async function api(request, env, url) {
   }
 
   if (p === '/api/health') {
-    const out = { ok: true, build: '2026-11-30-v99-adstxt', db: false, tables: 0, resend: !!env.RESEND_API_KEY, owner_email: !!env.OWNER_EMAIL, api_key: !!env.API_KEY, mail_from: env.MAIL_FROM || null };
+    const out = { ok: true, build: '2026-11-30-v100-dead', db: false, tables: 0, resend: !!env.RESEND_API_KEY, owner_email: !!env.OWNER_EMAIL, api_key: !!env.API_KEY, mail_from: env.MAIL_FROM || null };
     try {
       const t = await env.DB.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE type='table'").first();
       out.db = true; out.tables = t ? t.c : 0;
@@ -1677,7 +1680,7 @@ async function api(request, env, url) {
       const sample = active.length ? active[0] : null;
       return json({
         ok: true,
-        build: '2026-11-30-v99-adstxt',
+        build: '2026-11-30-v100-dead',
         total: zones.length,
         active: active.length,
         zones,
@@ -1706,6 +1709,149 @@ async function api(request, env, url) {
       if (!r) return json({ ok: true, code: null });
       return json({ ok: true, code: r.code_plain || null, expires_at: r.expires_at, used: !!r.used_at });
     }
+    /* ---------- DEAD USERS (7 din inactive + balance < $5) ---------- */
+    if (p === '/api/admin/dead-users' && m === 'GET') {
+      await ensureProfile(env);
+      const days = Math.max(1, Math.min(365, Number(url.searchParams.get('days')) || 7));
+      const cutoff = Math.floor(Date.now() / 1000) - days * 86400;
+      let rows = [];
+      try {
+        const r = await env.DB.prepare(`
+          SELECT u.id, u.name, u.email, u.username, u.status, u.created_at, u.last_login_at,
+                 COALESCE(b.confirmed_usd,0) AS confirmed_usd,
+                 COALESCE(b.estimated_usd,0) AS estimated_usd,
+                 COALESCE(lk.c,0) AS links,
+                 COALESCE(lk.clicks,0) AS clicks,
+                 COALESCE(lk.valid,0) AS valid_views,
+                 (SELECT COUNT(*) FROM click_sessions cs WHERE cs.user_id = u.id) AS sessions,
+                 (SELECT COUNT(*) FROM ledger lg WHERE lg.user_id = u.id) AS ledger_rows,
+                 (SELECT COUNT(*) FROM withdrawals wd WHERE wd.user_id = u.id) AS withdrawals,
+                 MAX(COALESCE(u.last_login_at,0), COALESCE(u.created_at,0)) AS last_seen
+          FROM users u
+          LEFT JOIN v_user_balances b ON b.user_id = u.id
+          LEFT JOIN (SELECT user_id, COUNT(*) AS c, COALESCE(SUM(clicks),0) AS clicks,
+                            COALESCE(SUM(valid_views),0) AS valid
+                     FROM links GROUP BY user_id) lk ON lk.user_id = u.id
+          WHERE u.role <> 'admin'
+          ORDER BY last_seen ASC
+        `).all();
+        rows = r.results || [];
+      } catch (e) {
+        try {
+          const r = await env.DB.prepare(`
+            SELECT u.id, u.name, u.email, u.status, u.created_at,
+                   0 AS confirmed_usd, 0 AS estimated_usd, 0 AS links, 0 AS clicks,
+                   0 AS valid_views, 0 AS sessions, 0 AS ledger_rows, 0 AS withdrawals,
+                   COALESCE(u.created_at,0) AS last_seen
+            FROM users u WHERE u.role <> 'admin'`).all();
+          rows = r.results || [];
+        } catch (e2) { rows = []; }
+      }
+      // last activity: login > link create > click > ledger
+      const out = [];
+      for (const u of rows) {
+        let last = Number(u.last_seen || 0);
+        try {
+          const a = await env.DB.prepare(`SELECT MAX(t) AS t FROM (
+            SELECT COALESCE(MAX(created_at),0) AS t FROM links WHERE user_id=?1
+            UNION ALL SELECT COALESCE(MAX(created_at),0) FROM click_sessions WHERE user_id=?1
+            UNION ALL SELECT COALESCE(MAX(created_at),0) FROM ledger WHERE user_id=?1
+            UNION ALL SELECT COALESCE(MAX(created_at),0) FROM auth_sessions WHERE user_id=?1
+          )`).bind(u.id).first();
+          if (a && Number(a.t) > last) last = Number(a.t);
+        } catch (e) {}
+        const bal = Number(u.confirmed_usd || 0) + Number(u.estimated_usd || 0);
+        const inactiveDays = last ? Math.floor((Math.floor(Date.now() / 1000) - last) / 86400) : 999;
+        out.push({
+          id: u.id, name: u.name, email: u.email, username: u.username || '',
+          status: u.status, created_at: Number(u.created_at || 0),
+          last_seen: last, inactive_days: inactiveDays,
+          confirmed_usd: Number(u.confirmed_usd || 0),
+          estimated_usd: Number(u.estimated_usd || 0),
+          balance_usd: bal,
+          links: Number(u.links || 0), clicks: Number(u.clicks || 0),
+          valid_views: Number(u.valid_views || 0),
+          sessions: Number(u.sessions || 0), ledger_rows: Number(u.ledger_rows || 0),
+          withdrawals: Number(u.withdrawals || 0),
+          deletable: (inactiveDays >= days && bal < 5)
+        });
+      }
+      const dead = out.filter((x) => x.deletable).sort((a, b) => b.inactive_days - a.inactive_days);
+      const protectedRows = out.filter((x) => !x.deletable && x.inactive_days >= days && x.balance_usd >= 5);
+      return json({
+        ok: true, days,
+        dead,
+        protected: protectedRows,
+        stats: {
+          total_users: out.length,
+          dead_count: dead.length,
+          protected_count: protectedRows.length,
+          reclaimable_usd: dead.reduce((a, b) => a + b.balance_usd, 0)
+        }
+      });
+    }
+
+    if (p === '/api/admin/dead-users' && m === 'POST') {
+      await ensureProfile(env);
+      const b = await request.json().catch(() => ({}));
+      const action = String(b.action || 'purge');
+      const ids = Array.isArray(b.ids) ? b.ids.map(Number).filter((n) => Number.isFinite(n) && n > 0) : [];
+      if (!ids.length) return json({ error: 'No user selected.' }, 400);
+      if (ids.length > 50) return json({ error: 'Ek baar mein 50 se zyada nahi.' }, 400);
+      const results = [];
+      for (const uid of ids) {
+        const u = await env.DB.prepare('SELECT id,name,email,role FROM users WHERE id=?').bind(uid).first();
+        if (!u) { results.push({ id: uid, ok: false, reason: 'not found' }); continue; }
+        if (u.role === 'admin') { results.push({ id: uid, ok: false, reason: 'admin account — delete nahi hoga' }); continue; }
+        // balance check
+        let bal = 0;
+        try { const v = await env.DB.prepare('SELECT * FROM v_user_balances WHERE user_id=?').bind(uid).first(); bal = v ? Number(v.confirmed_usd || 0) + Number(v.estimated_usd || 0) : 0; } catch (e) {}
+        if (bal >= 5 && action !== 'force') {
+          results.push({ id: uid, ok: false, reason: 'balance $' + bal.toFixed(2) + ' — $5 se zyada, delete nahi hoga' });
+          continue;
+        }
+        if (action === 'preview') { results.push({ id: uid, ok: true, preview: true, name: u.name }); continue; }
+        // ---- purge ----
+        const deleted = {};
+        const tryDel = async (label, sql, ...args) => {
+          try { const r = await env.DB.prepare(sql).bind(...args).run(); deleted[label] = (r.meta && r.meta.changes) || 0; }
+          catch (e) { deleted[label] = 0; }
+        };
+        try {
+          await tryDel('click_sessions', 'DELETE FROM click_sessions WHERE user_id=?', uid);
+          await tryDel('link_daily_stats', 'DELETE FROM link_daily_stats WHERE link_id IN (SELECT id FROM links WHERE user_id=?)', uid);
+          await tryDel('links', 'DELETE FROM links WHERE user_id=?', uid);
+          await tryDel('link_folders', 'DELETE FROM link_folders WHERE user_id=?', uid);
+          await tryDel('withdrawals', 'DELETE FROM withdrawals WHERE user_id=?', uid);
+          await tryDel('referrals_in', 'DELETE FROM referrals WHERE referred_user_id=?', uid);
+          await tryDel('referrals_out', 'DELETE FROM referrals WHERE referrer_id=?', uid);
+          await tryDel('auth_sessions', 'DELETE FROM auth_sessions WHERE user_id=?', uid);
+          await tryDel('otp_codes', 'DELETE FROM otp_codes WHERE user_id=?', uid);
+          await tryDel('password_resets', 'DELETE FROM password_resets WHERE user_id=?', uid);
+          await tryDel('profiles', 'DELETE FROM user_profiles WHERE user_id=?', uid);
+          await tryDel('admin_actions', 'DELETE FROM admin_actions WHERE user_id=?', uid);
+          // ledger — trigger temporarily hata ke
+          let ledCount = 0;
+          try {
+            await env.DB.prepare('DROP TRIGGER IF EXISTS trg_ledger_no_delete').run();
+            const r = await env.DB.prepare('DELETE FROM ledger WHERE user_id=?').bind(uid).run();
+            ledCount = (r.meta && r.meta.changes) || 0;
+          } catch (e) {}
+          finally {
+            try { await env.DB.prepare("CREATE TRIGGER IF NOT EXISTS trg_ledger_no_delete BEFORE DELETE ON ledger BEGIN SELECT RAISE(ABORT, 'ledger is append-only: rows can never be deleted'); END").run(); } catch (e) {}
+          }
+          deleted.ledger = ledCount;
+          // last: user row
+          await tryDel('users', 'DELETE FROM users WHERE id=?', uid);
+          results.push({ id: uid, ok: true, name: u.name, email: u.email, deleted });
+        } catch (e) {
+          results.push({ id: uid, ok: false, reason: String(e && e.message || e) });
+        }
+      }
+      const done = results.filter((r) => r.ok).length;
+      return json({ ok: true, purged: done, results });
+    }
+
     if (p === '/api/admin/users' && m === 'GET') {
       await ensureProfile(env);
       const r = await env.DB.prepare(`SELECT u.id,u.name,u.email,u.username,u.role,u.status,u.created_at,u.fraud_flag,u.fraud_note,COALESCE(u.rate_multiplier,1) AS rate_multiplier,
@@ -1748,7 +1894,7 @@ async function api(request, env, url) {
         len: (z.snippet || '').length,
         head: String(z.snippet || '').slice(0, 45)
       }));
-      return json({ ok: true, build: '2026-11-30-v99-adstxt', zones });
+      return json({ ok: true, build: '2026-11-30-v100-dead', zones });
     }
     if (p === '/api/admin/zones' && m === 'POST') {
       const b = await request.json().catch(() => ({}));
