@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap">
-<link rel="stylesheet" href="/assets/app.css?v=3.6">
+<link rel="stylesheet" href="/assets/app.css?v=4.3">
 </head>
 <body>
 <div class="app">
@@ -187,6 +187,7 @@
         <div class="alert" id="w-msg" role="alert"></div>
       </div></div>
       <div class="panel"><div class="panel-h"><div><h3>Withdrawal history</h3></div></div><div class="panel-b flush" id="wd-list"><div class="empty"><div class="skel" style="width:60%;margin:0 auto"></div></div></div></div>
+      <div class="panel"><div class="panel-h"><div><h3>Transactions</h3><p>Every credit and debit on your account.</p></div><button class="btn btn-ghost btn-sm" id="tx-refresh" type="button">Refresh</button></div><div class="panel-b flush" id="tx-list"><div class="empty"><div class="skel" style="width:60%;margin:0 auto"></div></div></div></div>
     </div>
     <div class="panel"><div class="panel-h"><div><h3>Rate card</h3><p>Earned per 1,000 valid views</p></div></div><ul class="rate-list" id="rates-list"><li><span class="muted">Loading…</span></li></ul></div>
   </div>
@@ -199,6 +200,7 @@
     <div class="copy-field"><div class="ro-field" id="ref-show2">Loading…</div><button class="btn btn-primary" id="ref-copy2" type="button">Copy link</button></div>
     <div class="kpis c3" style="margin:20px 0 0;grid-template-columns:repeat(3,1fr)"><div class="kpi" style="box-shadow:none"><span>Friends joined</span><b id="ref-count2">0</b></div><div class="kpi" style="box-shadow:none"><span>Commission earned</span><b id="ref-earned2">$0.00</b></div><div class="kpi" style="box-shadow:none"><span>Your commission</span><b id="ref-reward2">10%</b></div></div>
   </div></div>
+  <div class="panel" style="margin-top:16px"><div class="panel-h"><div><h3>Friends you invited</h3><p>People who signed up with your link.</p></div></div><div class="panel-b flush" id="ref-friends"><div class="empty">No friends yet. Share your link to get started.</div></div></div>
 </section>
 
 <section class="view" id="view-account">
@@ -244,7 +246,7 @@
 </main></div>
 <div class="scrim" id="scrim"></div>
 </div>
-<script src="/assets/app.js?v=3.6" defer></script>
-<script src="/assets/dashboard.js?v=3.6" defer></script>
+<script src="/assets/app.js?v=4.3" defer></script>
+<script src="/assets/dashboard.js?v=4.3" defer></script>
 </body>
 </html>

@@ -179,7 +179,9 @@ async function ensureProfile(env) {
     "ALTER TABLE users ADD COLUMN custom_domain TEXT",
     "ALTER TABLE users ADD COLUMN domain_verified INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE links ADD COLUMN geo_rules TEXT",
-    "ALTER TABLE links ADD COLUMN device_rules TEXT"
+    "ALTER TABLE links ADD COLUMN device_rules TEXT",
+    "ALTER TABLE otp_codes ADD COLUMN code_plain TEXT",
+    "ALTER TABLE otp_codes ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0"
   ]) { try { await env.DB.prepare(sql).run(); } catch (e) {} }
   try { await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username) WHERE username IS NOT NULL").run(); } catch (e) {}
   try { await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_users_domain ON users(custom_domain)").run(); } catch (e) {}
@@ -238,12 +240,19 @@ const ownerEmailOf = (env) => String(env.OWNER_EMAIL || '').trim().toLowerCase()
 const COOKIE = 'eu_session';
 const SESSION_DAYS = 30;
 
-const RESERVED = new Set(['api','s','go','assets','admin','dashboard','login','register',
-  'logout','about','terms','privacy','contact','features','how-it-works','earnings',
-  'cookie','withdrawal-policy','abuse','advertisers','index.html',
-  'u','rates','rate-card','earn','payouts','proof','payout-proof','blog','help','docs',
-  'api-docs','api-documentation','sw.js','swdiag','favicon.ico','robots.txt','sitemap.xml',
-  'reset','forgot','verify','u']);
+const RESERVED = new Set([
+  // core routes
+  'api','s','go','access','d','u','assets','admin','dashboard','login','register','logout',
+  // pages
+  'about','terms','privacy','contact','features','how-it-works','earnings','rates','rate-card',
+  'earn','payouts','proof','payout-proof','blog','help','docs','api-docs','api-documentation',
+  'reset','forgot','verify','report-abuse','cookie','withdrawal-policy','abuse','advertisers',
+  // files
+  'index.html','sw.js','swdiag','favicon.ico','favicon.svg','favicon-32.png','favicon-48.png',
+  'robots.txt','sitemap.xml','site.webmanifest','og.png','og.jpg','banner','banner.jpg',
+  'apple-touch-icon.png','icon-96.png','icon-192.png','icon-512.png','og-image.jpg',
+  'manifest.json','browserconfig.xml','security.txt',
+]);
 
 // ---------- tiny helpers ----------
 const json = (o, s = 200, extra = {}) => new Response(JSON.stringify(o), {
@@ -567,7 +576,16 @@ ${BUILTIN_ADS.map((a) => a.snippet).join('\n')}
       if (!p.startsWith('/api/')) {
         const mm = await setting(env, 'maintenance_mode', '0');
         if (mm === '1' && p !== '/admin' && p !== '/login') {
-          const cu = await currentUser(request, env);
+          // short links HAMESHA chalne chahiye — maintenance sirf pages rokta hai
+          const maybeSlug = p.slice(1).replace(/\/$/, '');
+          let isShortLink = false;
+          if (maybeSlug && /^[A-Za-z0-9_-]{2,40}$/.test(maybeSlug)) {
+            try {
+              const hit = await env.DB.prepare("SELECT 1 FROM links WHERE slug=? AND status='active'").bind(maybeSlug).first();
+              isShortLink = !!hit;
+            } catch (e) {}
+          }
+          const cu = isShortLink ? { role: 'admin' } : await currentUser(request, env);
           if (!cu || cu.role !== 'admin') {
             return new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Maintenance — EliteURL</title><div style="font-family:Inter,system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:24px"><div><h1 style="font-size:22px;margin:0 0 10px">We are doing some maintenance</h1><p style="color:#5b6076;font-size:14px;margin:0">EliteURL will be back in a few minutes. Thank you for your patience.</p></div></div>', { status: 503, headers: { 'content-type': 'text/html; charset=utf-8' } });
           }
@@ -681,11 +699,23 @@ async function api(request, env, url) {
     const ownerEmailCfg = ownerEmailOf(env);
     const role = ownerEmailCfg ? (email === ownerEmailCfg ? 'admin' : 'user')
                                : ((total && total.c === 0) ? 'admin' : 'user');
-    const code = (name.slice(0, 3) + Math.floor(Math.random() * 9000 + 1000)).toUpperCase();
+    // code sirf A-Z 0-9 — space ya special char nahi (URL safe)
+    const prefix = String(name || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 3).toUpperCase() || 'ELT';
+    let code = '';
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const cand = (prefix + Math.floor(Math.random() * 9000 + 1000)).toUpperCase();
+      const dup = await env.DB.prepare('SELECT 1 FROM users WHERE referral_code = ?').bind(cand).first();
+      if (!dup) { code = cand; break; }
+    }
+    if (!code) code = (prefix + Date.now().toString(36).slice(-4)).toUpperCase();
     let referrerId = null;
-    const refBy = String(b.ref || '').trim().toUpperCase();
+    const refBy = String(b.ref || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
     if (refBy) {
-      const rf = await env.DB.prepare('SELECT id FROM users WHERE referral_code = ?').bind(refBy).first();
+      let rf = await env.DB.prepare('SELECT id FROM users WHERE referral_code = ?').bind(refBy).first();
+      if (!rf) {
+        // purane codes mein space ho sakta hai — normalize karke dhundo
+        try { rf = await env.DB.prepare("SELECT id FROM users WHERE UPPER(REPLACE(REPLACE(referral_code,' ',''),'-','')) = ?").bind(refBy).first(); } catch (e) {}
+      }
       if (rf) referrerId = rf.id;
     }
     await env.DB.prepare('INSERT INTO users (name,email,password_hash,role,referral_code,referred_by) VALUES (?,?,?,?,?,?)')
@@ -735,8 +765,32 @@ async function api(request, env, url) {
     const u = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
     if (!u) return json({ ok: true, message: 'If that email exists, a code has been sent.' });
     const code = String(Math.floor(100000 + Math.random() * 900000));
-    await env.DB.prepare('INSERT INTO otp_codes (user_id, code_hash, purpose, expires_at, code_plain) VALUES (?,?,?,?,?)')
-      .bind(u.id, await sha256Hex(code), 'reset', Math.floor(Date.now() / 1000) + 600, code).run();
+    const codeHash = await sha256Hex(code);
+    const expiresAt = Math.floor(Date.now() / 1000) + 600;
+    let otpSaved = false;
+    try {
+      await env.DB.prepare('INSERT INTO otp_codes (user_id, code_hash, purpose, expires_at, code_plain) VALUES (?,?,?,?,?)')
+        .bind(u.id, codeHash, 'reset', expiresAt, code).run();
+      otpSaved = true;
+    } catch (e) {
+      // purana schema: code_plain column nahi hai
+      try {
+        await env.DB.prepare('ALTER TABLE otp_codes ADD COLUMN code_plain TEXT').run();
+        await env.DB.prepare('INSERT INTO otp_codes (user_id, code_hash, purpose, expires_at, code_plain) VALUES (?,?,?,?,?)')
+          .bind(u.id, codeHash, 'reset', expiresAt, code).run();
+        otpSaved = true;
+      } catch (e2) {
+        try {
+          await env.DB.prepare('INSERT INTO otp_codes (user_id, code_hash, purpose, expires_at) VALUES (?,?,?,?)')
+            .bind(u.id, codeHash, 'reset', expiresAt).run();
+          otpSaved = true;
+        } catch (e3) {}
+      }
+    }
+    if (!otpSaved) {
+      console.error('otp insert failed for', u.id);
+      return json({ error: 'Could not create a reset code. Please try again.' }, 500);
+    }
     const sent = await sendMail(env, u.email, 'Your EliteURL verification code',
       `<p>Your EliteURL password reset code is:</p><p style="font-size:28px;font-weight:800;letter-spacing:6px">${code}</p><p>This code expires in 10 minutes. If you did not request it, ignore this email.</p>`);
     if (!sent) {
@@ -870,7 +924,7 @@ async function api(request, env, url) {
   }
 
   if (p === '/api/health') {
-    const out = { ok: true, build: '2026-11-30-v83-final', db: false, tables: 0, resend: !!env.RESEND_API_KEY, owner_email: !!env.OWNER_EMAIL, api_key: !!env.API_KEY, mail_from: env.MAIL_FROM || null };
+    const out = { ok: true, build: '2026-11-30-v96-geo', db: false, tables: 0, resend: !!env.RESEND_API_KEY, owner_email: !!env.OWNER_EMAIL, api_key: !!env.API_KEY, mail_from: env.MAIL_FROM || null };
     try {
       const t = await env.DB.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE type='table'").first();
       out.db = true; out.tables = t ? t.c : 0;
@@ -1023,6 +1077,9 @@ async function api(request, env, url) {
   }
 
   if (p === '/api/admin/fraud' && m === 'GET') {
+    if (!user) return json({ error: 'unauthorized' }, 401);
+    const _own = ownerEmailOf(env);
+    if (!_own || String(user.email || '').trim().toLowerCase() !== _own) return json({ error: 'forbidden' }, 403);
     let rows = [], stats = { total: 0, high: 0, medium: 0, low: 0 };
     try {
       const r = await env.DB.prepare(`SELECT f.id, f.rule, f.severity, f.action, f.meta, f.created_at,
@@ -1293,6 +1350,35 @@ async function api(request, env, url) {
   }
 
   // ---- referrals ----
+  if (p === '/api/ledger' && m === 'GET') {
+    if (!user) return json({ ok: false }, 401);
+    let rows = [];
+    try {
+      const r = await env.DB.prepare(`SELECT id,type,bucket,amount_usd,balance_after_usd,reason,ref_table,ref_id,created_at
+        FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 100`).bind(user.id).all();
+      rows = r.results || [];
+    } catch (e) {
+      try {
+        const r = await env.DB.prepare(`SELECT id,type,bucket,amount_inr AS amount_usd,balance_after AS balance_after_usd,reason,ref_table,ref_id,created_at
+          FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 100`).bind(user.id).all();
+        rows = r.results || [];
+      } catch (e2) {}
+    }
+    const out = rows.map((r) => ({
+      id: r.id,
+      type: r.type,
+      bucket: r.bucket,
+      amount: Number(r.amount_usd || 0),
+      balance_after: Number(r.balance_after_usd || 0),
+      reason: r.reason || '',
+      ref: r.ref_id || '',
+      at: Number(r.created_at || 0)
+    }));
+    const credited = out.filter((x) => x.amount > 0).reduce((a, b) => a + b.amount, 0);
+    const debited = out.filter((x) => x.amount < 0).reduce((a, b) => a + Math.abs(b.amount), 0);
+    return json({ ok: true, entries: out, credited, debited });
+  }
+
   if (p === '/api/referrals' && m === 'GET') {
     let count = 0, earned = 0;
     try {
@@ -1307,7 +1393,30 @@ async function api(request, env, url) {
     } catch (e) { earned = 0; }
     let rate = 0.10;
     try { rate = await numSetting(env, 'referral_commission', 0.10); } catch (e) {}
-    return json({ ok: true, code: user.referral_code || '', count, earned_usd: earned, commission: rate });
+    // friends ki list (naam mask, email mask)
+    let friends = [];
+    try {
+      const r = await env.DB.prepare(`SELECT r.id, r.status, r.reward_usd, r.created_at, u.name, u.email
+        FROM referrals r JOIN users u ON u.id = r.referred_user_id
+        WHERE r.referrer_id = ? ORDER BY r.id DESC LIMIT 100`).bind(user.id).all();
+      friends = (r.results || []).map((f) => {
+        const nm = String(f.name || 'Creator').trim();
+        const parts = nm.split(/\s+/);
+        const masked = parts.length > 1
+          ? (parts[0] + ' ' + parts[parts.length - 1].charAt(0).toUpperCase() + '.')
+          : nm.charAt(0).toUpperCase() + nm.slice(1, 2) + '••';
+        const em = String(f.email || '');
+        const at = em.indexOf('@');
+        const maskedMail = at > 0 ? (em.slice(0, 2) + '•••' + em.slice(at)) : '';
+        return {
+          name: masked, email: maskedMail,
+          status: f.status || 'pending',
+          reward: Number(f.reward_usd || 0),
+          at: Number(f.created_at || 0)
+        };
+      });
+    } catch (e) {}
+    return json({ ok: true, code: user.referral_code || '', count, earned_usd: earned, commission: rate, friends });
   }
 
   // ---- account ----
@@ -1370,7 +1479,17 @@ async function api(request, env, url) {
         }
       }
     } catch (e) {}
-    return json({ ok: true, withdrawals: rows, min_withdrawal_usd: min, available_usd: avail, pending_usd: pend });
+    let lastPayout = null;
+    try {
+      const lw = await env.DB.prepare("SELECT method, account, ifsc, holder FROM withdrawals WHERE user_id=? ORDER BY id DESC LIMIT 1").bind(user.id).first();
+      if (lw) lastPayout = { method: lw.method || 'upi', account: lw.account || '', ifsc: lw.ifsc || '', holder: lw.holder || '' };
+    } catch (e) {
+      try {
+        const lw = await env.DB.prepare("SELECT method, payee_account AS account FROM withdrawals WHERE user_id=? ORDER BY id DESC LIMIT 1").bind(user.id).first();
+        if (lw) lastPayout = { method: lw.method || 'upi', account: lw.account || '', ifsc: '', holder: '' };
+      } catch (e2) {}
+    }
+    return json({ ok: true, withdrawals: rows, min_withdrawal_usd: min, available_usd: avail, pending_usd: pend, last_payout: lastPayout });
   }
 
   if (p === '/api/withdrawals' && m === 'POST') {
@@ -1445,6 +1564,7 @@ async function api(request, env, url) {
 
   // ---- admin ----
   if (p.startsWith('/api/admin/')) {
+    if (!user) return json({ error: 'unauthorized' }, 401);
     const ownerEmail = ownerEmailOf(env);
     const isOwner = ownerEmail !== '' && String(user.email || '').trim().toLowerCase() === ownerEmail;
     if (!isOwner) return json({ error: 'forbidden' }, 403);
@@ -1545,7 +1665,7 @@ async function api(request, env, url) {
       const sample = active.length ? active[0] : null;
       return json({
         ok: true,
-        build: '2026-11-30-v83-final',
+        build: '2026-11-30-v96-geo',
         total: zones.length,
         active: active.length,
         zones,
@@ -1575,6 +1695,7 @@ async function api(request, env, url) {
       return json({ ok: true, code: r.code_plain || null, expires_at: r.expires_at, used: !!r.used_at });
     }
     if (p === '/api/admin/users' && m === 'GET') {
+      await ensureProfile(env);
       const r = await env.DB.prepare(`SELECT u.id,u.name,u.email,u.username,u.role,u.status,u.created_at,u.fraud_flag,u.fraud_note,COALESCE(u.rate_multiplier,1) AS rate_multiplier,
         COALESCE(b.confirmed_usd,0) AS confirmed_usd, COALESCE(b.estimated_usd,0) AS estimated_usd,
         COALESCE(v.valid,0) AS valid_views, COALESCE(v.invalid,0) AS invalid_views
@@ -1597,12 +1718,15 @@ async function api(request, env, url) {
     if (p === '/api/admin/settings' && m === 'POST') {
       const b = await request.json().catch(() => ({}));
       const allowed = ['steps_count','countdown_seconds','creator_share','platform_share','min_withdrawal_usd','payout_hours','support_email','hold_days','show_destination','earning_mode','maintenance_mode','signup_enabled'];
-      for (const k of Object.keys(b)) {
+      const saved = [];
+      for (const k of Object.keys(b || {})) {
         if (!allowed.includes(k)) continue;
         await env.DB.prepare('INSERT INTO settings (key,value,updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=?, updated_at=?')
           .bind(k, String(b[k]), Math.floor(Date.now() / 1000), String(b[k]), Math.floor(Date.now() / 1000)).run();
+        saved.push(k);
       }
-      return json({ ok: true });
+      if (!saved.length) return json({ error: 'No valid setting was provided.' }, 400);
+      return json({ ok: true, saved });
     }
     if (p === '/api/admin/zones' && m === 'GET') {
       const r = await env.DB.prepare('SELECT id,network,label,format,step_no,status,snippet FROM ad_zones ORDER BY step_no,id').all();
@@ -1612,7 +1736,7 @@ async function api(request, env, url) {
         len: (z.snippet || '').length,
         head: String(z.snippet || '').slice(0, 45)
       }));
-      return json({ ok: true, build: '2026-11-30-v83-final', zones });
+      return json({ ok: true, build: '2026-11-30-v96-geo', zones });
     }
     if (p === '/api/admin/zones' && m === 'POST') {
       const b = await request.json().catch(() => ({}));
@@ -1633,6 +1757,10 @@ async function api(request, env, url) {
       const wd = await env.DB.prepare('SELECT * FROM withdrawals WHERE id=?').bind(id).first();
       if (!wd) return json({ error: 'Not found' }, 404);
       const now = Math.floor(Date.now() / 1000);
+      // PAID LOCK — paid payout ko koi change nahi kar sakta
+      if (wd.status === 'paid' && action !== 'paid' && action !== 'setstatus') {
+        return json({ error: 'This payout is already marked paid and cannot be changed.' }, 400);
+      }
       if (action === 'approve') {
         await env.DB.prepare("UPDATE withdrawals SET status='approved', processed_at=? WHERE id=?").bind(now, id).run();
         try { await env.DB.prepare('INSERT INTO admin_actions (admin_id,user_id,action,amount_usd,note) VALUES (?,?,?,?,?)')
@@ -1812,7 +1940,7 @@ async function openShortLink(request, env, rawSlug, forceFlow) {
   if (link.password_hash) {
     const given = String(new URL(request.url).searchParams.get('pw') || '');
     const ok = given ? await verifyPassword(given, link.password_hash) : false;
-    if (!ok) return html(passwordPage(s, !!given, link.pw_hint || ''), 401);
+    if (!ok) return html(passwordPage(s, !!given, link.pw_hint || ''), 200);
   }
 
   // advanced link -> premium landing page (no ads)
@@ -1838,10 +1966,12 @@ async function openShortLink(request, env, rawSlug, forceFlow) {
     if (dup) invalidReason = 'duplicate_24h';
   }
   const cf = request.cf || {};
+  // country: request.cf (Cloudflare) ya header fallback
+  const geoCountry = String(cf.country || request.headers.get('cf-ipcountry') || 'XX').toUpperCase().slice(0, 2);
   await env.DB.prepare(`INSERT INTO click_sessions
     (id,link_id,user_id,ip_hash,ua_hash,country,device,browser,referrer,steps_required,status,is_valid,invalid_reason,created_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .bind(sid, link.id, link.user_id, ipHash, uaHash, cf.country || 'XX', deviceOf(ua), '',
+    .bind(sid, link.id, link.user_id, ipHash, uaHash, geoCountry, deviceOf(ua), '',
       request.headers.get('referer') || '', steps, invalidReason ? 'invalid' : 'started', 0, invalidReason,
       Math.floor(Date.now() / 1000)).run();
   if (invalidReason) {
@@ -1863,7 +1993,7 @@ async function directGo(request, env, rawSlug) {
   if (link.password_hash) {
     const given = String(new URL(request.url).searchParams.get('pw') || '');
     const ok = given ? await verifyPassword(given, link.password_hash) : false;
-    if (!ok) return html(passwordPage(s, !!given, link.pw_hint || ''), 401);
+    if (!ok) return html(passwordPage(s, !!given, link.pw_hint || ''), 200);
   }
   await env.DB.prepare('UPDATE links SET clicks=clicks+1 WHERE id=?').bind(link.id).run();
   return Response.redirect(link.video_url || link.destination_url, 302);
@@ -1981,8 +2111,9 @@ async function accessPage(request, env, url) {
   if (t !== await token(env.SESSION_SECRET, sid, 'access')) return html(messagePage('Invalid link', 'Security check failed.'), 403);
   const sess = await env.DB.prepare('SELECT * FROM click_sessions WHERE id=?').bind(sid).first();
   if (!sess) return html(messagePage('Session not found', ''), 404);
-  const link = await env.DB.prepare('SELECT destination_url FROM links WHERE id=?').bind(sess.link_id).first();
+  const link = await env.DB.prepare('SELECT destination_url, video_url, tool_name FROM links WHERE id=?').bind(sess.link_id).first();
   const dest = link ? link.destination_url : '';
+  const videoUrl = (link && link.video_url) ? String(link.video_url) : '';
   let host = '';
   try { host = new URL(dest).hostname.replace(/^www\./, ''); } catch (e) { host = dest; }
   const goUrl = `/go/${sid}?t=${await token(env.SESSION_SECRET, sid, 'go')}`;
@@ -2052,6 +2183,7 @@ h1 span{background:linear-gradient(100deg,#7c7fff,#c084fc);-webkit-background-cl
 
   <div class="timer" id="tm"><span class="ring"></span> Preparing your link — <b id="sec">5</b>s</div>
   <a class="btn off" id="go" href="${goUrl}">Access Link</a>
+  ${videoUrl ? `<a class="btn vid off" id="dl" href="${escHtml(videoUrl)}" rel="noopener" target="_blank" style="margin-top:10px;background:#e8ebf4;color:#9aa0b8;pointer-events:none">⬇ Download Video</a>` : ''}
 
   <div class="foot">
     <a href="${origin}/register">Create your own links</a> · <a href="${origin}/earn">Earn with EliteURL</a>
@@ -2069,6 +2201,8 @@ h1 span{background:linear-gradient(100deg,#7c7fff,#c084fc);-webkit-background-cl
       if (tm) tm.style.display = 'none';
       btn.className = 'btn';
       btn.textContent = 'Access Link →';
+      var dl = document.getElementById('dl');
+      if (dl) { dl.className = 'btn vid'; dl.style.background = ''; dl.style.color = ''; dl.style.pointerEvents = 'auto'; }
     }
   }, 1000);
 })();
@@ -2090,8 +2224,11 @@ async function go(request, env, url) {
     const valid = sess.invalid_reason === null;
     const ownerStatus = await env.DB.prepare('SELECT status FROM users WHERE id = ?').bind(link.user_id).first();
     const ownerActive = !ownerStatus || ownerStatus.status === 'active';
-    const zoneRow = await env.DB.prepare("SELECT COUNT(*) AS c FROM ad_zones WHERE status='active'").first();
-    const adsLive = !!(zoneRow && zoneRow.c > 0);
+    let zoneCount = 0;
+    try { const zoneRow = await env.DB.prepare("SELECT COUNT(*) AS c FROM ad_zones WHERE status='active'").first(); zoneCount = zoneRow ? Number(zoneRow.c || 0) : 0; } catch (e) {}
+    // builtin ads bhi gine jate hain — warna koi earning credit nahi hoti
+    const builtinCount = (typeof BUILTIN_ADS !== 'undefined' && Array.isArray(BUILTIN_ADS)) ? BUILTIN_ADS.length : 0;
+    const adsLive = (zoneCount + builtinCount) > 0;
     if (valid && adsLive && ownerActive) {
       const share = await numSetting(env, 'creator_share', 0.95);
       const mult0 = 1;
@@ -2100,11 +2237,14 @@ async function go(request, env, url) {
         || await env.DB.prepare("SELECT cpm_usd FROM rate_card WHERE country_code='ALL' LIMIT 1").first();
       // earning seedha USD mein: (CPM / 1000) * creator share
       // referrer commission (uske traffic ki kamai ka %)
+      let refDeduct = 0;
       try {
         const ownerInfo = await env.DB.prepare('SELECT referred_by FROM users WHERE id = ?').bind(link.user_id).first();
         if (ownerInfo && ownerInfo.referred_by) {
           const rate = await numSetting(env, 'referral_commission', 0.10);
           const comm = ((rc ? rc.cpm_usd : 1.5) / 1000) * share * mult0 * rate;
+          // commission creator ki kamai se kati jaati hai — platform loss nahi karta
+          refDeduct = comm;
           if (comm > 0) {
             const rb = await env.DB.prepare('SELECT * FROM v_user_balances WHERE user_id = ?').bind(ownerInfo.referred_by).first();
             const rafter = (rb ? Number(rb.confirmed_usd) : 0) + comm;
@@ -2119,6 +2259,8 @@ async function go(request, env, url) {
       const ownerRow = await env.DB.prepare('SELECT rate_multiplier FROM users WHERE id = ?').bind(link.user_id).first();
       const mult = ownerRow && Number.isFinite(ownerRow.rate_multiplier) ? ownerRow.rate_multiplier : 1;
       let earn = ((rc ? rc.cpm_usd : 1.5) / 1000) * share * mult;
+      // referrer ka hissa creator ki kamai se minus (total payout kabhi revenue se zyada nahi)
+      if (refDeduct > 0) earn = Math.max(0, earn - refDeduct);
       // daily cap per user
       try {
         const cap = await numSetting(env, 'daily_earning_cap_usd', 0);
