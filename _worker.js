@@ -891,7 +891,8 @@ async function api(request, env, url) {
     return json({ ok: true,
       user: { id: user.id, name: user.name, email: user.email,
         role: (ownerEmailOf(env) && String(user.email || '').trim().toLowerCase() === ownerEmailOf(env)) ? 'admin' : user.role,
-        referral_code: user.referral_code },
+        referral_code: user.referral_code,
+        is_owner: (() => { const oe = ownerEmailOf(env); return !!oe && String(user.email || '').trim().toLowerCase() === oe; })() },
       links: agg ? agg.links : 0, clicks: agg ? agg.clicks : 0,
       valid_views: agg ? agg.valid_views : 0, invalid_views: agg ? agg.invalid_views : 0,
       estimated_usd: bal ? (bal.estimated_usd || 0) : 0,
@@ -924,7 +925,7 @@ async function api(request, env, url) {
   }
 
   if (p === '/api/health') {
-    const out = { ok: true, build: '2026-11-30-v96-geo', db: false, tables: 0, resend: !!env.RESEND_API_KEY, owner_email: !!env.OWNER_EMAIL, api_key: !!env.API_KEY, mail_from: env.MAIL_FROM || null };
+    const out = { ok: true, build: '2026-11-30-v98-icon', db: false, tables: 0, resend: !!env.RESEND_API_KEY, owner_email: !!env.OWNER_EMAIL, api_key: !!env.API_KEY, mail_from: env.MAIL_FROM || null };
     try {
       const t = await env.DB.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE type='table'").first();
       out.db = true; out.tables = t ? t.c : 0;
@@ -1665,7 +1666,7 @@ async function api(request, env, url) {
       const sample = active.length ? active[0] : null;
       return json({
         ok: true,
-        build: '2026-11-30-v96-geo',
+        build: '2026-11-30-v98-icon',
         total: zones.length,
         active: active.length,
         zones,
@@ -1736,7 +1737,7 @@ async function api(request, env, url) {
         len: (z.snippet || '').length,
         head: String(z.snippet || '').slice(0, 45)
       }));
-      return json({ ok: true, build: '2026-11-30-v96-geo', zones });
+      return json({ ok: true, build: '2026-11-30-v98-icon', zones });
     }
     if (p === '/api/admin/zones' && m === 'POST') {
       const b = await request.json().catch(() => ({}));
@@ -2125,12 +2126,13 @@ async function accessPage(request, env, url) {
 <title>Your link is ready — EliteURL</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#0b0d1a;color:#f5f6fb;line-height:1.6;overflow-x:hidden}
-.wrap{max-width:520px;margin:0 auto;padding:20px 16px 40px}
-.hero-wrap{margin:0 auto 18px}
-.hero{width:100%;max-height:300px;object-fit:cover;object-position:top center;border-radius:16px;display:block;box-shadow:0 20px 50px -24px rgba(80,80,255,.7)}
-.hero-fb{flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:26px 18px;border-radius:16px;
-  background:linear-gradient(140deg,#3b1fd6,#7b3ff2 45%,#a855f7);box-shadow:0 20px 50px -24px rgba(90,60,255,.8);color:#fff}
+body{margin:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#f6f7fb;color:#0e1121;line-height:1.6;overflow-x:hidden}
+.wrap{max-width:520px;margin:0 auto;padding:18px 16px 40px}
+/* banner: poori photo dikhe, crop na ho */
+.hero-wrap{margin:0 auto 16px;background:#fff;border:1px solid #e3e6ef;border-radius:16px;overflow:hidden;box-shadow:0 10px 30px -18px rgba(16,20,48,.28)}
+.hero{width:100%;height:auto;max-height:none;object-fit:contain;display:block}
+.hero-fb{flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:26px 18px;
+  background:linear-gradient(140deg,#3b1fd6,#7b3ff2 45%,#a855f7);color:#fff}
 .fb-logo{width:52px;height:52px;border-radius:14px;background:#fff;color:#5b21d6;display:grid;place-items:center;font-weight:900;font-size:26px;margin-bottom:12px}
 .fb-name{font-size:17px;font-weight:900;letter-spacing:.13em}
 .fb-name span{display:block;font-size:10px;letter-spacing:.22em;opacity:.8;margin-top:3px;font-weight:700}
@@ -2138,28 +2140,26 @@ body{margin:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Robo
 .fb-row{font-size:15px;line-height:1.4;max-width:280px}
 .fb-pills{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:16px}
 .fb-pills span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.25);border-radius:99px;padding:4px 10px;font-size:10px;font-weight:800}
-.badge{display:inline-flex;align-items:center;gap:6px;background:rgba(22,163,74,.15);border:1px solid rgba(22,163,74,.4);color:#4ade80;
+.badge{display:inline-flex;align-items:center;gap:6px;background:#e6f7ef;border:1px solid #bfe9d3;color:#047857;
   font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:5px 12px;border-radius:99px;margin-bottom:14px}
-h1{font-size:24px;line-height:1.25;letter-spacing:-.025em;margin:0 0 8px;text-align:center}
-h1 span{background:linear-gradient(100deg,#7c7fff,#c084fc);-webkit-background-clip:text;background-clip:text;color:transparent}
-.sub{font-size:13.5px;color:#9ba1c0;text-align:center;margin:0 0 22px}
-.pills{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:22px}
-.pill{background:#12172a;border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:9px 13px;font-size:11px;color:#c7cbe4;font-weight:700}
-.pill b{display:block;color:#ffd76e;font-size:13px;margin-bottom:1px}
-.card{background:#12172a;border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:16px;margin-bottom:18px}
-.card .lbl{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:#7c7fff;font-weight:900;margin-bottom:8px}
-.dest{font-size:13px;color:#e6e8f2;word-break:break-all;line-height:1.5;font-weight:600}
-.dest .host{color:#7c7fff}
-.timer{display:flex;align-items:center;justify-content:center;gap:9px;font-size:13px;color:#9ba1c0;margin-bottom:14px}
-.ring{width:26px;height:26px;border-radius:50%;border:3px solid rgba(255,255,255,.12);border-top-color:#7c7fff;animation:sp .9s linear infinite}
+h1{font-size:24px;line-height:1.25;letter-spacing:-.025em;margin:0 0 8px;text-align:center;color:#0e1121;font-weight:800}
+h1 span{color:#4f46e5}
+.sub{font-size:13.5px;color:#667089;text-align:center;margin:0 0 20px}
+.pills{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:20px}
+.pill{background:#fff;border:1px solid #e3e6ef;border-radius:10px;padding:9px 13px;font-size:11px;color:#394057;font-weight:700;box-shadow:0 1px 2px rgba(16,20,48,.05)}
+.pill b{display:block;color:#4f46e5;font-size:13px;margin-bottom:1px}
+.timer{display:flex;align-items:center;justify-content:center;gap:9px;font-size:13px;color:#667089;margin-bottom:14px}
+.ring{width:26px;height:26px;border-radius:50%;border:3px solid #e3e6ef;border-top-color:#4f46e5;animation:sp .9s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
-.btn{display:block;width:100%;text-align:center;text-decoration:none;font-weight:900;font-size:16px;letter-spacing:.03em;text-transform:uppercase;
-  padding:19px;border-radius:12px;border:0;color:#fff;background:linear-gradient(100deg,#3b3ff2,#7b5cff);
-  box-shadow:0 16px 36px -16px #3b3ff2;cursor:pointer;font-family:inherit}
-.btn.off{background:#1b2138;color:#5b6076;box-shadow:none;pointer-events:none}
-.foot{text-align:center;font-size:11px;color:#5b6076;margin-top:18px;line-height:1.7}
-.foot a{color:#7c7fff;text-decoration:none}
-</style></head><body>
+.btn{display:block;width:100%;text-align:center;text-decoration:none;font-weight:800;font-size:16px;letter-spacing:.02em;
+  padding:18px;border-radius:12px;border:0;color:#fff;background:#4f46e5;
+  box-shadow:0 12px 28px -14px rgba(79,70,229,.75);cursor:pointer;font-family:inherit;transition:.15s}
+.btn:active{transform:translateY(1px)}
+.btn.off{background:#e8ebf4;color:#9aa1b6;box-shadow:none;pointer-events:none}
+.foot{text-align:center;font-size:11px;color:#9aa1b6;margin-top:20px;line-height:1.8}
+.foot a{color:#4f46e5;text-decoration:none;font-weight:600}
+@media(prefers-color-scheme:dark){body{background:#f6f7fb;color:#0e1121}}
+</style></head><body></style></head><body>
 <div class="wrap">
   <div class="hero-wrap">
     <img class="hero" id="heroimg" src="data:image/jpeg;base64,${BANNER_B64}" alt="EliteURL Shortener" loading="eager" onerror="document.getElementById('heroimg').style.display='none';document.getElementById('herofb').style.display='flex';">
@@ -2183,7 +2183,6 @@ h1 span{background:linear-gradient(100deg,#7c7fff,#c084fc);-webkit-background-cl
 
   <div class="timer" id="tm"><span class="ring"></span> Preparing your link — <b id="sec">5</b>s</div>
   <a class="btn off" id="go" href="${goUrl}">Access Link</a>
-  ${videoUrl ? `<a class="btn vid off" id="dl" href="${escHtml(videoUrl)}" rel="noopener" target="_blank" style="margin-top:10px;background:#e8ebf4;color:#9aa0b8;pointer-events:none">⬇ Download Video</a>` : ''}
 
   <div class="foot">
     <a href="${origin}/register">Create your own links</a> · <a href="${origin}/earn">Earn with EliteURL</a>
@@ -2201,8 +2200,6 @@ h1 span{background:linear-gradient(100deg,#7c7fff,#c084fc);-webkit-background-cl
       if (tm) tm.style.display = 'none';
       btn.className = 'btn';
       btn.textContent = 'Access Link →';
-      var dl = document.getElementById('dl');
-      if (dl) { dl.className = 'btn vid'; dl.style.background = ''; dl.style.color = ''; dl.style.pointerEvents = 'auto'; }
     }
   }, 1000);
 })();
@@ -2958,8 +2955,8 @@ async function bioPage(env, origin, handle) {
 <meta name="description" content="All links from ${esc2(u.name || u.username)} in one place.">
 <meta name="robots" content="index,follow">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="icon" type="image/png" sizes="192x192" href="/assets/icon-192.png">
-<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#080a14">
 <meta property="og:type" content="profile">
 <meta property="og:title" content="${esc2(u.name || u.username)} — All links">
@@ -3051,7 +3048,7 @@ function apiDocsPage(origin) {
 <title>API documentation — EliteURL</title>
 <meta name="description" content="EliteURL REST API: create short links programmatically. Simple JSON, one API key.">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#3b3ff2">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
