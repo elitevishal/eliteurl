@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var EU = window.EU, d = document, $ = EU.$, $$ = EU.$$, esc = EU.esc, money = EU.money;
-  var TITLES = { overview: 'Overview', users: 'Users', links: 'Links', payouts: 'Payouts', fraud: 'Fraud monitor', zones: 'Ad zones', settings: 'Settings', tools: 'Maintenance' };
+  var TITLES = { overview: 'Overview', users: 'Users', links: 'Links', payouts: 'Payouts', fraud: 'Fraud monitor', zones: 'Ad zones', dead: 'Dead users', settings: 'Settings', tools: 'Maintenance' };
   var DATA = { users: [], links: [], wd: [] }, WSTATUS = 'all';
 
   function showMsg(el, t, ok) { el.textContent = t; el.className = 'alert show ' + (ok ? 'ok' : 'err'); }
@@ -22,6 +22,7 @@
     $('#page-title').textContent = TITLES[v]; d.title = TITLES[v] + ' — Admin — EliteURL';
     $('#sidebar').classList.remove('open'); $('#scrim').classList.remove('show'); window.scrollTo(0, 0);
     if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
+    if (v === 'dead') loadDead();
   }
   $$('.sb-link[data-view]').forEach(function (b) { b.addEventListener('click', function () { go(b.getAttribute('data-view')); }); });
   $('#menu-btn').addEventListener('click', function () { $('#sidebar').classList.add('open'); $('#scrim').classList.add('show'); });
@@ -119,6 +120,85 @@
   function loadLinks() { return API('/api/admin/links').then(function (r) { if (!r.ok) return; DATA.links = r.links || []; renderLinks(); }); }
   $('#al-search').addEventListener('input', renderLinks);
   if ($('#al-status')) $('#al-status').addEventListener('change', renderLinks);
+
+  /* ---- dead users ---- */
+  var DEAD = [], DEADSEL = {};
+  function deadDay(ts) { if (!ts) return '—'; var d = new Date(ts * 1000); return isNaN(d) ? '—' : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' }); }
+  function renderDead() {
+    var q = (($('#d-search') || {}).value || '').toLowerCase().trim();
+    var list = DEAD.filter(function (u) {
+      if (!q) return true;
+      var hay = (String(u.name || '') + ' ' + String(u.email || '') + ' ' + String(u.username || '') + ' #' + u.id).toLowerCase();
+      return hay.indexOf(q) > -1;
+    });
+    var box = $('#d-list');
+    var selCount = Object.keys(DEADSEL).filter(function (k) { return DEADSEL[k]; }).length;
+    var btn = $('#d-purge'); if (btn) { btn.disabled = !selCount; btn.textContent = selCount ? ('Delete selected (' + selCount + ')') : 'Delete selected'; }
+    if (!list.length) { box.innerHTML = emptyRow('No dead accounts. Everything is active.'); return; }
+    box.innerHTML = '<div class="tbl-wrap"><table class="tbl"><thead><tr>' +
+      '<th style="width:36px"><input type="checkbox" id="d-all" aria-label="Select all"></th>' +
+      '<th>User</th><th class="num">Idle</th><th class="num">Balance</th><th class="num">Links / Views</th><th>Last seen</th><th></th></tr></thead><tbody>' +
+      list.map(function (u) {
+        var checked = DEADSEL[u.id] ? ' checked' : '';
+        return '<tr><td><input type="checkbox" data-dsel="' + u.id + '"' + checked + ' aria-label="Select"></td>' +
+          '<td><b style="color:var(--ink)">' + esc(u.name) + '</b><span class="sub-line">' + esc(u.email) + '</span></td>' +
+          '<td class="num"><b style="color:var(--danger)">' + u.inactive_days + 'd</b></td>' +
+          '<td class="num">' + money(u.balance_usd) + '</td>' +
+          '<td class="num">' + u.links + ' / ' + u.valid_views + '<span class="sub-line">' + u.sessions + ' sessions</span></td>' +
+          '<td>' + deadDay(u.last_seen) + '</td>' +
+          '<td><div class="act" style="justify-content:flex-end"><button class="btn btn-danger btn-sm" data-dpurge="' + u.id + '">Delete</button></div></td></tr>';
+      }).join('') + '</tbody></table></div>';
+    var all = $('#d-all');
+    if (all) all.addEventListener('change', function () {
+      list.forEach(function (u) { DEADSEL[u.id] = all.checked; });
+      renderDead();
+    });
+    $$('[data-dsel]', box).forEach(function (cb) {
+      cb.addEventListener('change', function () { DEADSEL[Number(cb.getAttribute('data-dsel'))] = cb.checked; renderDead(); });
+    });
+    $$('[data-dpurge]', box).forEach(function (b) {
+      b.addEventListener('click', function () { purgeDead([Number(b.getAttribute('data-dpurge'))]); });
+    });
+  }
+  function renderProtected(list) {
+    var box = $('#d-protected'); if (!box) return;
+    if (!list || !list.length) { box.innerHTML = '<div class="empty">None.</div>'; return; }
+    box.innerHTML = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>User</th><th class="num">Idle</th><th class="num">Balance</th><th>Last seen</th></tr></thead><tbody>' +
+      list.map(function (u) {
+        return '<tr><td><b style="color:var(--ink)">' + esc(u.name) + '</b><span class="sub-line">' + esc(u.email) + '</span></td><td class="num">' + u.inactive_days + 'd</td><td class="num"><b>' + money(u.balance_usd) + '</b></td><td>' + deadDay(u.last_seen) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  function loadDead() {
+    var days = (($('#d-days') || {}).value) || '7';
+    return API('/api/admin/dead-users?days=' + days).then(function (r) {
+      if (!r || !r.ok) return;
+      DEAD = r.dead || []; DEADSEL = {};
+      var s = r.stats || {};
+      if ($('#d-count')) $('#d-count').textContent = s.dead_count || 0;
+      if ($('#d-total')) $('#d-total').textContent = s.total_users || 0;
+      if ($('#d-prot')) $('#d-prot').textContent = s.protected_count || 0;
+      if ($('#d-money')) $('#d-money').textContent = money(s.reclaimable_usd || 0);
+      if ($('#d-sub')) $('#d-sub').textContent = (s.dead_count || 0) + ' account(s) with no activity for ' + (r.days || 7) + '+ days and under $5 balance.';
+      renderDead(); renderProtected(r.protected || []);
+    });
+  }
+  function purgeDead(ids) {
+    if (!ids || !ids.length) return;
+    var names = DEAD.filter(function (u) { return ids.indexOf(u.id) > -1; }).map(function (u) { return u.name; });
+    EU.confirm('Delete ' + ids.length + ' account(s)?', 'This permanently removes ' + (names.slice(0, 3).join(', ') || 'the selected accounts') + (names.length > 3 ? ' and others' : '') + ' — links, clicks, ledger, withdrawals and every record. This cannot be undone.', 'Delete forever', function () {
+      post('/api/admin/dead-users', { action: 'purge', ids: ids }).then(function (r) {
+        if (r && r.ok) { EU.toast(r.purged + ' account(s) deleted', 'ok'); loadDead(); loadUsers(); }
+        else EU.toast((r && r.error) || 'Could not delete', 'err');
+      });
+    });
+  }
+  if ($('#d-refresh')) $('#d-refresh').addEventListener('click', function () { loadDead(); EU.toast('Refreshed', 'ok'); });
+  if ($('#d-search')) $('#d-search').addEventListener('input', renderDead);
+  if ($('#d-days')) $('#d-days').addEventListener('change', loadDead);
+  if ($('#d-purge')) $('#d-purge').addEventListener('click', function () {
+    var ids = Object.keys(DEADSEL).filter(function (k) { return DEADSEL[k]; }).map(Number);
+    purgeDead(ids);
+  });
 
   /* ---- payouts ---- */
   function renderPayouts() {
