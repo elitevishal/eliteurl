@@ -38,7 +38,13 @@
       $('#hello').textContent = 'Welcome back, ' + first;
       $('#who-name').textContent = m.user.name; $('#who-email').textContent = m.user.email;
       $('#avatar').textContent = (m.user.name || 'U').trim().charAt(0).toUpperCase();
-      if (m.user.role === 'admin') $('#adminlink').classList.remove('hide');
+      // admin icon sirf owner Gmail ko (role stale ho to bhi safe)
+      var isOwner = (m.is_owner === true) || (m.user && m.user.is_owner === true);
+      if (!isOwner && m.user && m.user.role === 'admin' && m.owner_email) {
+        isOwner = String(m.user.email || '').toLowerCase() === String(m.owner_email).toLowerCase();
+      }
+      var al = $('#adminlink');
+      if (al) { if (isOwner) al.classList.remove('hide'); else al.classList.add('hide'); }
       $('#b-est').textContent = money(m.estimated_usd); $('#b-conf').textContent = money(m.confirmed_usd);
       EU.countUp($('#b-valid'), m.valid_views || 0);
       EU.countUp($('#k-links'), m.links || 0); EU.countUp($('#k-clicks'), m.clicks || 0); EU.countUp($('#k-valid'), m.valid_views || 0); EU.countUp($('#k-invalid'), m.invalid_views || 0);

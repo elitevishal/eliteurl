@@ -557,3 +557,9 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14.5px}
 .shorten-res .btn-secondary:hover{background:var(--surface-2);color:var(--ink)}
 .shorten-res b{color:var(--ink)}
 .shorten-res span{color:var(--muted)}
+
+/* brand mark: E logo (chain icon ki jagah) */
+.brand .mark{background:linear-gradient(150deg,#4f46e5,#7c3aed)!important}
+.brand .mark svg{display:none}
+.brand .mark::before{content:"E";color:#fff;font-family:var(--font-d);font-weight:900;
+  font-size:19px;line-height:1;letter-spacing:-.02em;display:block}
