@@ -1,0 +1,17 @@
+# EliteURL — ads.txt
+# Ad networks ke liye seller verification file.
+# Is file ko public repo ke ROOT me rakhna hai (assets/ ke andar nahi).
+
+# ── Monetag ──────────────────────────────────────────────────────────
+# Publisher ID yahan se copy karo:
+#   publishers.monetag.com  ->  Sites  ->  ads.txt
+# Neeche 1234567 ki jagah apna ID daalo, phir shuru wala # hata do:
+# monetag.com, 1234567, DIRECT
+
+# ── Adsterra ─────────────────────────────────────────────────────────
+# Publisher ID yahan se copy karo:
+#   publishers.adsterra.com  ->  Websites  ->  ads.txt
+# Neeche 1234567 ki jagah apna ID daalo, phir shuru wala # hata do:
+# adsterra.com, 1234567, DIRECT
+
+# Jab tak IDs nahi daalte, ye file khaali authorization list maani jaati hai.
