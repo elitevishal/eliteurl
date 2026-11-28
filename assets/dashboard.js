@@ -215,8 +215,45 @@
       $('#ref-count').textContent = data.count || 0; $('#ref-count2').textContent = data.count || 0;
       var earned = '$' + Number(data.earned_usd || 0).toFixed(2); $('#ref-earned').textContent = earned; $('#ref-earned2').textContent = earned;
       $('#ref-reward').textContent = pct; $('#ref-reward2').textContent = pct;
+      renderFriends(data.friends || []);
     });
   }
+  /* ---------- transactions (ledger) ---------- */
+  var TXKIND = { earning: 'Earning', withdrawal_hold: 'Withdrawal held', withdrawal_release: 'Withdrawal returned',
+    withdrawal_paid: 'Payout sent', adjustment: 'Adjustment', referral: 'Referral commission', bonus: 'Bonus' };
+  function renderTx(d) {
+    var box = $('#tx-list'); if (!box) return;
+    var list = (d && d.entries) || [];
+    if (!list.length) { box.innerHTML = emptyRow('No transactions yet. Earnings appear here as your links get views.'); return; }
+    box.innerHTML = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Date</th><th>Type</th><th class="num">Amount</th><th class="num">Balance</th></tr></thead><tbody>' +
+      list.map(function (x) {
+        var dt = new Date((x.at || 0) * 1000);
+        var day = isNaN(dt) ? '—' : dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' });
+        var neg = Number(x.amount) < 0;
+        var cls = neg ? 'style="color:var(--danger)"' : 'style="color:var(--money)"';
+        var lbl = TXKIND[x.type] || x.type;
+        if (x.bucket === 'estimated') lbl += ' <span class="sub-line">estimated</span>';
+        return '<tr><td>' + esc(day) + '</td><td>' + lbl + (x.reason ? '<span class="sub-line">' + esc(String(x.reason).slice(0, 60)) + '</span>' : '') + '</td><td class="num" ' + cls + '><b>' + (neg ? '-' : '+') + '$' + Math.abs(Number(x.amount || 0)).toFixed(4) + '</b></td><td class="num">$' + Number(x.balance_after || 0).toFixed(4) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  function loadTx() {
+    return EU.api('/api/ledger').then(function (r) { if (r.ok) renderTx(r.data); }).catch(function () {});
+  }
+  if ($('#tx-refresh')) $('#tx-refresh').addEventListener('click', function () { loadTx(); EU.toast('Transactions refreshed', 'ok'); });
+
+  /* ---------- friends list ---------- */
+  function renderFriends(list) {
+    var box = $('#ref-friends'); if (!box) return;
+    if (!list || !list.length) { box.innerHTML = '<div class="empty">No friends yet. Share your link to get started.</div>'; return; }
+    box.innerHTML = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Friend</th><th>Joined</th><th>Status</th><th class="num">Reward</th></tr></thead><tbody>' +
+      list.map(function (f) {
+        var dt = new Date((f.at || 0) * 1000);
+        var day = isNaN(dt) ? '—' : dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' });
+        var st = String(f.status || 'pending');
+        return '<tr><td><b style="color:var(--ink)">' + esc(f.name) + '</b><span class="sub-line">' + esc(f.email) + '</span></td><td>' + esc(day) + '</td><td><span class="badge ' + (st === 'paid' ? 'active' : (st === 'rejected' ? 'blocked' : 'pending')) + '">' + esc(st) + '</span></td><td class="num">$' + Number(f.reward || 0).toFixed(2) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
   function refText(id) { var el = $(id); return el ? (el.textContent || '').trim() : ''; }
   $('#ref-copy').addEventListener('click', function () { EU.copy(refText('#ref-show'), this, 'Referral link copied'); });
   $('#ref-copy2').addEventListener('click', function () { EU.copy(refText('#ref-show2'), this, 'Referral link copied'); });
@@ -351,6 +388,15 @@
       $('#e-avail').textContent = money(data.available_usd);
       var pending = (data.withdrawals || []).some(function (x) { return x.status === 'pending'; });
       $('#w-pending-note').classList.toggle('show', pending); $('#w-submit').disabled = pending; $('#w-amount').disabled = pending;
+      // pichli baar ka payout method yaad rakho
+      var lp = data.last_payout;
+      if (lp && lp.account) {
+        var mSel = $('#w-method');
+        if (mSel && lp.method) { mSel.value = lp.method; mSel.dispatchEvent(new Event('change')); }
+        if ($('#w-account') && !$('#w-account').value) $('#w-account').value = lp.account || '';
+        if ($('#w-ifsc') && lp.ifsc && !$('#w-ifsc').value) $('#w-ifsc').value = lp.ifsc;
+        if ($('#w-holder') && lp.holder && !$('#w-holder').value) $('#w-holder').value = lp.holder;
+      }
       if (!data.withdrawals || !data.withdrawals.length) { box.innerHTML = '<div class="empty"><div class="em-ico"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2z"/></svg></div><h4>No withdrawals yet</h4><p>Your payout requests will appear here with their status and reference.</p></div>'; renderTodo(); return; }
       box.innerHTML = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Amount</th><th>Method</th><th>Status</th><th>Reference</th><th>Requested</th></tr></thead><tbody>' + data.withdrawals.map(function (w) {
         return '<tr><td><b>' + money(w.amount_usd, 2) + '</b></td><td>' + esc(String(w.method || '').toUpperCase()) + ' <span class="muted">••••' + esc(w.payee_last4 || '') + '</span></td><td><span class="badge ' + esc(w.status) + '">' + esc(w.status) + '</span></td><td class="mono" style="font-size:13px">' + esc(w.txn_ref || '—') + '</td><td class="muted">' + fmtDate(w.requested_at) + '</td></tr>';
@@ -404,7 +450,7 @@
   })();
 
   loadMe().then(function () { return Promise.all([loadLinks(), loadWithdrawals()]); }).then(renderTodo);
-  loadChart(); loadRates(); loadRefs(); loadFolders(); loadAudience(); loadLeaderboard();
+  loadChart(); loadRates(); loadRefs(); loadFolders(); loadAudience(); loadLeaderboard(); loadTx();
   go((location.hash || '#overview').slice(1));
   window.addEventListener('hashchange', function () { go((location.hash || '#overview').slice(1)); });
   // link typed on the home page before sign-up

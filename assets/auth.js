@@ -49,7 +49,7 @@
     try { if (qs.get('from') === 'home' && sessionStorage.getItem('eu-pending-url')) { var n = $('#pending-note'); if (n) n.className = 'alert info static'; } } catch (x) {}
     /* referral code: ?ref= se auto-fill, read-only */
     (function () {
-      var rc = (qs.get('ref') || '').trim().toUpperCase();
+      var rc = (qs.get('ref') || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
       var box = $('#ref-field'), inp = $('#ref'), hint = $('#ref-hint');
       if (!box || !inp) return;
       if (rc) {
