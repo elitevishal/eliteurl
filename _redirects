@@ -1,7 +1,1 @@
-# EliteURL — blog article slugs
-# /blog/* paths worker se exclude hain (_routes.json),
-# isliye Pages ye rewrites apply karta hai.
-# 200 = rewrite (URL same, file serve)
-
-/blog/:slug/                /blog/:slug.html        200
-/blog/:slug                 /blog/:slug.html        200
+# EliteURL — no rewrites needed (all pages are root-level .html)

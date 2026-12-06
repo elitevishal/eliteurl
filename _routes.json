@@ -1,19 +1,36 @@
 {
   "version": 1,
-  "include": ["/*"],
+  "include": [
+    "/*"
+  ],
   "exclude": [
     "/blog",
-    "/blog/*",
+    "/how-to-start-sip-investment-india",
+    "/how-to-improve-credit-score-india",
+    "/mutual-fund-vs-fixed-deposit",
+    "/emergency-fund-how-much-where-to-keep",
+    "/term-insurance-vs-ulip",
+    "/gold-investment-options-india",
+    "/tax-saving-options-salaried-india",
+    "/how-to-check-apk-file-is-safe",
+    "/whatsapp-mod-vs-official-app",
+    "/android-battery-life-tips",
+    "/how-to-spot-fake-earning-apps",
+    "/upi-safety-tips-india",
+    "/instagram-growth-tips-organic",
+    "/telegram-channel-growth-guide",
+    "/how-url-shorteners-make-money",
+    "/adsense-approval-requirements-checklist",
+    "/freelancing-kaise-start-kare-india",
+    "/how-to-save-mobile-data",
+    "/best-budget-android-phones-what-to-check",
+    "/how-to-protect-online-privacy-india",
+    "/the-story-behind-elite-family",
     "/about",
-    "/about/",
     "/contact",
-    "/contact/",
     "/privacy",
-    "/privacy/",
     "/terms",
-    "/terms/",
     "/disclaimer",
-    "/disclaimer/",
     "/sitemap-blog.xml"
   ]
 }
