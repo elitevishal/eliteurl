@@ -10,4 +10,5 @@ Disallow: /adz/
 Disallow: /dashboard
 Disallow: /admin
 
-Sitemap: https://eliteofficial.in/sitemap.xml
+Sitemap: https://url.eliteofficial.in/sitemap.xml
+Sitemap: https://url.eliteofficial.in/sitemap-blog.xml

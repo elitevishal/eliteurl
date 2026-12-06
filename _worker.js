@@ -480,7 +480,7 @@ export default {
     // ---- custom domain routing ----
     try {
       const host = String(url.hostname || '').toLowerCase();
-      const isMain = !host || host === 'eliteofficial.in' || host === 'www.eliteofficial.in' ||
+      const isMain = !host || host === 'eliteofficial.in' || host === 'www.eliteofficial.in' || host === 'url.eliteofficial.in' ||
         /\.pages\.dev$/.test(host) || host === 'localhost' || host === '127.0.0.1';
       if (!isMain) {
         if (p === '/api/health' || p === '/favicon.ico') { /* normal handling */ }
@@ -647,6 +647,38 @@ ${BUILTIN_ADS.map((a) => a.snippet).join('\n')}
         } catch (e) {}
         return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain' } });
       }
+      // ---- blog + legal pages (flat files, clean URLs) ----
+      if (p === '/blog' || p === '/blog/') {
+        try {
+          const r = await env.ASSETS.fetch(new Request(new URL('/blog/index.html', url.origin).toString(), request));
+          if (r && r.status < 400) return r;
+        } catch (e) {}
+        return new Response('Blog not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+      }
+      if (p.startsWith('/blog/')) {
+        const seg = p.slice(6).replace(/\/$/, '');
+        if (seg && seg.indexOf('/') === -1) {
+          const tries = ['/blog/' + seg + '.html', '/blog/' + seg + '/index.html'];
+          for (let i2 = 0; i2 < tries.length; i2++) {
+            try {
+              const r = await env.ASSETS.fetch(new Request(new URL(tries[i2], url.origin).toString(), request));
+              if (r && r.status < 400) return r;
+            } catch (e) {}
+          }
+        }
+        return new Response('Article not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+      }
+      if (/^\/(about|contact|privacy|terms|disclaimer)\/?$/.test(p)) {
+        const nm = p.replace(/\//g, '');
+        for (let i3 = 0; i3 < 2; i3++) {
+          const f = i3 === 0 ? '/' + nm + '.html' : '/' + nm + '/index.html';
+          try {
+            const r = await env.ASSETS.fetch(new Request(new URL(f, url.origin).toString(), request));
+            if (r && r.status < 400) return r;
+          } catch (e) {}
+        }
+        return new Response('Page not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+      }
       if (p.startsWith('/u/')) { const r = await bioPage(env, new URL(request.url).origin, p.split('/')[2] || ''); return (r instanceof Response) ? r : html(r); }
       if (p === '/api-docs' || p === '/docs' || p === '/api-documentation') return html(apiDocsPage(new URL(request.url).origin));
       if (p === '/rates' || p === '/rate-card') return html(await ratesPage(env, new URL(request.url).origin));
@@ -670,7 +702,7 @@ importScripts('https://5gvci.com/act/files/service-worker.min.js?r=sw')
 `;
 
 const STATIC_FILES = new Set([
-  '/robots.txt','/sitemap.xml','/favicon.svg','/site.webmanifest','/sw.js','/ads.txt','/app-ads.txt',
+  '/robots.txt','/sitemap.xml','/sitemap-blog.xml','/favicon.svg','/site.webmanifest','/sw.js','/ads.txt','/app-ads.txt',
   '/og.png','/og.jpg','/icon-192.png','/icon-96.png','/favicon-48.png','/favicon.ico','/icon-512.png','/apple-touch-icon.png','/favicon-32.png',
   '/icon.png','/logo.png','/logo.svg','/og.png'
 ]);
