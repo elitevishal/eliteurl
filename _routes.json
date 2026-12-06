@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "include": ["/*"],
+  "exclude": [
+    "/blog",
+    "/blog/*",
+    "/about",
+    "/about/",
+    "/contact",
+    "/contact/",
+    "/privacy",
+    "/privacy/",
+    "/terms",
+    "/terms/",
+    "/disclaimer",
+    "/disclaimer/",
+    "/sitemap-blog.xml"
+  ]
+}

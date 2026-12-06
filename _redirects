@@ -1,18 +1,7 @@
-# EliteURL — blog + legal pages rewrites (200 = proxy, URL same rehta hai)
-
-/blog/                      /blog/index.html        200
-/blog                       /blog/index.html        200
+# EliteURL — blog article slugs
+# /blog/* paths worker se exclude hain (_routes.json),
+# isliye Pages ye rewrites apply karta hai.
+# 200 = rewrite (URL same, file serve)
 
 /blog/:slug/                /blog/:slug.html        200
 /blog/:slug                 /blog/:slug.html        200
-
-/about/                     /about.html             200
-/about                      /about.html             200
-/contact/                   /contact.html           200
-/contact                    /contact.html           200
-/privacy/                   /privacy.html           200
-/privacy                    /privacy.html           200
-/terms/                     /terms.html             200
-/terms                      /terms.html             200
-/disclaimer/                /disclaimer.html        200
-/disclaimer                 /disclaimer.html        200
