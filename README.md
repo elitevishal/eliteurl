@@ -1,185 +1,178 @@
-# EliteURL — Blog (ROOT FILES, koi folder nahi)
+# Step page — ab LAMBA, article ke saath (ShortIN jaisa)
 
-## Sabse aasan upload — 0 folder
+## Problem
 
-Sab files **root mein** jaayengi. Koi folder banane ki zaroorat nahi.
+Step page bahut chhota tha — ek scroll mein khatam. Bas ads + "PLEASE WAIT".
 
----
-
-## Pehle ye karo — GALAT zip delete karo
-
-Tumne `eliteurl-blog-folders.zip` repo mein upload kar diya hai.
-
-**GitHub zip ko extract NAHI karta** — wo bas ek file hai, kaam nahi karegi.
-
-```
-https://github.com/elitevishal/eliteurl
-     ↓
-"eliteurl-blog-folders.zip" par click
-     ↓
-🗑 Delete file (top right)
-     ↓
-Commit changes
-```
+Reference site (ShortIN) par har step page par **poora article** hota hai.
 
 ---
 
-## Upload — 3 step
+## Fix — `_worker.js` (sirf 1 file)
 
-### Step 1 — Root files (ek saath)
+### 1. `STEP_CONTENT` — 21 poore articles
+
+```
+PEHLE:  7 chhote blocks (~150 words each)
+AB:     21 poore articles (~750 words each)
+        Total: 15,909 words
+```
+
+Har step page par **ek poora article** dikhega, ads ke saath.
+
+### 2. Ek article per page
+
+```js
+const art = STEP_CONTENT[(n - 1) % STEP_CONTENT.length];
+const c1 = { h: maskAd(art.h), b: maskAd(art.b) };
+const c2 = { h: '', b: '' };
+const c3 = { h: '', b: '' };
+```
+
+**Step 1** → article #1
+**Step 2** → article #2
+**Step 3** → article #3
+...
+**Step 7** → article #7
+
+Har step par **alag article** — content hamesha fresh.
+
+### 3. CSS — article styling
+
+```css
+.sec h3      — sub-headings
+.sec .note   — highlight boxes
+.sec .cards  — mini cards
+.sec ol      — numbered lists
+```
+
+---
+
+## Ads — bilkul same
+
+```
+✅ 7 Monetag popunder (m1-m7)
+✅ 7 Monetag vignette (v1-v7)
+✅ 1 Adsterra banner (b1)
+✅ Total: 15
+✅ BUILTIN_ADS block: 4,761 chars — byte-for-byte identical
+```
+
+**Ads ka code ek byte bhi nahi badla.**
+
+---
+
+## Page ka layout — ab
+
+```
+┌─────────────────────────────────┐
+│  Step 1 / 7                     │
+│                                 │
+│  [Ad banner 1]                  │
+│  [Ad banner 2]                  │
+│                                 │
+│  ─────────────────────────────  │
+│  How to Start a SIP Investment  │
+│  in India (Beginner Guide)      │
+│                                 │
+│  A Systematic Investment Plan,  │
+│  or SIP, is the simplest way... │
+│                                 │
+│  What exactly is a SIP?         │
+│  ─────────────────────          │
+│  A SIP is not a product...      │
+│                                 │
+│  [Ad banner 3]                  │
+│  [Ad banner 4]                  │
+│                                 │
+│  [Continue ↓]                   │
+│                                 │
+│  Step 1 of 7 — scroll down      │
+│  [PLEASE WAIT...]               │
+│                                 │
+│  Terms  Privacy  Help           │
+└─────────────────────────────────┘
+```
+
+**Ab page lamba hai — article padhne layak.**
+
+---
+
+## Upload
 
 ```
 https://github.com/elitevishal/eliteurl/upload/main
      ↓
-"choose your files" dabao
-     ↓
-Ye 27 files select karo (sab ek hi folder mein hain):
-  blog.html
-  the-story-behind-elite-family.html
-  how-to-start-sip-investment-india.html
-  ... 19 aur articles
-  about.html
-  contact.html
-  privacy.html
-  terms.html
-  disclaimer.html
-  _routes.json
-  _redirects
-  sitemap-blog.xml
+_worker.js  ← REPLACE
      ↓
 Commit changes
-```
-
-**Multi-select karo — ek hi baar mein sab chale jaayenge.**
-
-### Step 2 — assets/blog.css
-
-```
-Repo → assets folder → Add file → Upload files
      ↓
-Sirf blog.css
-     ↓
-Commit
+Cloudflare → Purge Cache
 ```
 
-### Step 3 — Purge cache
-
-```
-Cloudflare → Caching → Purge Everything
-```
+**Sirf 1 file. Aur kuch nahi.**
 
 ---
 
-## URLs
+## Verify — build marker
 
 ```
-https://url.eliteofficial.in/blog
-https://url.eliteofficial.in/the-story-behind-elite-family
-https://url.eliteofficial.in/how-to-start-sip-investment-india
-https://url.eliteofficial.in/about
-https://url.eliteofficial.in/privacy
-...
+https://url.eliteofficial.in/api/health
+
+PEHLE:  "build": "2026-12-06-blog1"
+AB:     "build": "2026-12-06-blog2"    ← ye dikhe = naya worker live
 ```
-
-**Clean URLs — koi .html nahi dikhega.** Pages pretty URLs handle karta hai.
-
----
-
-## Kya kaam kar raha hai (verified)
-
-```
-✅ /about/       — chal raha hai
-✅ /privacy/     — chal raha hai
-✅ /blog/        — chal raha hai (purana folder)
-✅ /             — landing page
-✅ short links   — ads intact
-❌ articles      — 308 de rahe the
-```
-
-**Isliye articles root mein daal diye** — root files 100% kaam karte hain
-(`about.html` proof hai).
-
----
-
-## `_routes.json` — 28 paths excluded
-
-```json
-{
-  "include": ["/*"],
-  "exclude": [
-    "/blog",
-    "/the-story-behind-elite-family",
-    ... 21 articles,
-    "/about", "/contact", "/privacy", "/terms", "/disclaimer",
-    "/sitemap-blog.xml"
-  ]
-}
-```
-
-**Matlab:** in paths ke liye worker nahi chalega — Pages khud file serve karega.
-
-**Short links safe:**
-```
-/Ab123X  → worker → step page → ads ✅
-/login   → worker ✅
-/api/*   → worker ✅
-```
-
----
-
-## Purana `blog/` folder
-
-`blog/` folder abhi bhi repo mein hai (22 flat .html files).
-
-- `/blog/` usse serve hota hai (chal raha hai)
-- Articles root se serve honge
-
-**Delete karna chaho to kar do** — par pehle `blog.html` upload karke test karo.
-
----
-
-## Articles (21)
-
-### Story (1)
-- the-story-behind-elite-family
-
-### Finance (7)
-- how-to-start-sip-investment-india
-- how-to-improve-credit-score-india
-- mutual-fund-vs-fixed-deposit
-- emergency-fund-how-much-where-to-keep
-- term-insurance-vs-ulip
-- gold-investment-options-india
-- tax-saving-options-salaried-india
-
-### Apps (7)
-- how-to-check-apk-file-is-safe
-- whatsapp-mod-vs-official-app
-- android-battery-life-tips
-- how-to-spot-fake-earning-apps
-- upi-safety-tips-india
-- how-to-save-mobile-data
-- best-budget-android-phones-what-to-check
-- how-to-protect-online-privacy-india
-
-### Earning (3)
-- how-url-shorteners-make-money
-- adsense-approval-requirements-checklist
-- freelancing-kaise-start-kare-india
-
-### Social (2)
-- instagram-growth-tips-organic
-- telegram-channel-growth-guide
 
 ---
 
 ## Test
 
 ```
-1. /blog                          → 21 articles
-2. /the-story-behind-elite-family → tumhara article
-3. /about                         → About Us
-4. /privacy                       → Privacy Policy
-5. /                              → landing WAISA HI
-6. Koi short link (/Ab123X)       → ads WAISE HI ⚠️
+1. Koi short link kholo
+   → Step 1 par POORA ARTICLE dikhna chahiye
+   → Page lamba — 2-3 scroll
+
+2. Continue dabao → Step 2
+   → ALAG article dikhna chahiye
+
+3. Ads check karo:
+   → Monetag popunder (background tab)
+   → Monetag vignette (full screen + close ✕)
+   → Adsterra banner
+
+4. 7 steps complete karo
+   → Destination par pahuncho
+
+5. /api/health
+   → build: 2026-12-06-blog2
+```
+
+---
+
+## Kya nahi badla
+
+```
+✅ 7 steps
+✅ 15 second wait
+✅ Continue button
+✅ 15 ads
+✅ Earnings / withdrawal
+✅ Login / Dashboard / Admin
+✅ Blog pages (/blog, articles, legal)
+✅ Short links
+```
+
+---
+
+## AdSense ke liye fayda
+
+**Step pages ab content-rich hain** — 750+ words per page.
+
+```
+AdSense reviewer dekhega:
+  "Is page par real content hai" ✅
+     ↓
+  Approval ka chance badhega
+     ↓
+  (ShortIN bilkul yahi karta hai)
 ```
