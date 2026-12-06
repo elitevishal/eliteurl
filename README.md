@@ -1,219 +1,85 @@
-# EliteURL — Blog + Legal Pages (FLAT, AdSense-ready)
+# FIX — Blog 308 redirect
 
-**Sirf 1 folder. Baaki sab flat files.**
+## Problem
+
+`/blog/` khulta nahi tha — **HTTP 308 redirect loop**.
+
+```
+Browser → /blog/
+     ↓
+Worker → /blog/index.html fetch
+     ↓
+Pages → 308 → /blog/
+     ↓
+Worker → /blog/index.html fetch
+     ↓
+═══════════════════════════════════
+LOOP ❌
+═══════════════════════════════════
+```
+
+**Kyun:** Cloudflare Pages "pretty URLs" use karta hai — `.html` path ko clean URL par redirect karta hai. Worker ne `.html` path fetch kiya, isliye loop bana.
 
 ---
 
-## Kya upload karna hai
+## Fix — 2 files
 
-```
-_worker.js            ← REPLACE (patched)
-robots.txt            ← REPLACE
-sitemap-blog.xml      ← NAYA
-about.html            ← NAYA
-contact.html          ← NAYA
-privacy.html          ← NAYA
-terms.html            ← NAYA
-disclaimer.html       ← NAYA
-assets/blog.css       ← NAYA (assets folder ke andar)
-blog/                 ← NAYA FOLDER (22 files)
+### 1. `_worker.js` (REPLACE)
+
+Blog block ab 5 candidate try karta hai aur **sirf 200 accept** karta hai:
+
+```js
+const cands = [p, bare, bare + '/', bare + '.html', bare + '/index.html'];
+// 200 mile to return, warna next
 ```
 
-**Sirf 1 naya folder: `blog/`**
+**Purana bug:** `r.status < 400` — 308 bhi accept kar leta tha → loop.
+
+### 2. `_redirects` (NAYA)
+
+Cloudflare Pages rewrites (status 200 = proxy, URL same rehta hai):
+
+```
+/blog/          → /blog/index.html     200
+/blog/:slug/    → /blog/:slug.html     200
+/about/         → /about.html          200
+/contact/       → /contact.html        200
+/privacy/       → /privacy.html        200
+/terms/         → /terms.html          200
+/disclaimer/    → /disclaimer.html     200
+```
+
+**Ye asset layer par resolve hota hai** — worker se pehle.
 
 ---
 
-## Folders ka jhanjhat khatam
-
-```
-PEHLE (28 folders):
-  blog/slug-1/index.html
-  blog/slug-2/index.html
-  ... 21 folders
-  about/index.html
-  contact/index.html
-  privacy/index.html
-  terms/index.html
-  disclaimer/index.html
-
-AB (1 folder):
-  blog/index.html
-  blog/slug-1.html
-  blog/slug-2.html
-  ... 21 files
-  about.html
-  contact.html
-  privacy.html
-  terms.html
-  disclaimer.html
-```
-
-**URLs bilkul same rahenge** — worker handle karta hai.
-
----
-
-## URLs (same as before)
-
-```
-https://url.eliteofficial.in/blog/                        → blog/index.html
-https://url.eliteofficial.in/blog/the-story-behind-elite-family/  → blog/the-story-behind-elite-family.html
-https://url.eliteofficial.in/about/                       → about.html
-https://url.eliteofficial.in/contact/                     → contact.html
-https://url.eliteofficial.in/privacy/                     → privacy.html
-https://url.eliteofficial.in/terms/                       → terms.html
-https://url.eliteofficial.in/disclaimer/                  → disclaimer.html
-```
-
-**Clean URLs, flat files.**
-
----
-
-## Upload — 3 step
-
-### 1. Root files
+## Upload
 
 ```
 https://github.com/elitevishal/eliteurl/upload/main
      ↓
-Ye 7 files drag karo:
-  _worker.js
-  robots.txt
-  sitemap-blog.xml
-  about.html
-  contact.html
-  privacy.html
-  terms.html
-  disclaimer.html
+2 files:
+  _worker.js    ← REPLACE
+  _redirects    ← NAYA
      ↓
-Commit
+Commit changes
+     ↓
+Cloudflare → Purge cache
 ```
 
-### 2. blog/ folder
-
-```
-Wahi upload page
-     ↓
-"blog" folder drag karo (22 files ke saath)
-     ↓
-Commit
-```
-
-### 3. assets/blog.css
-
-```
-Repo → assets folder → Add file → Upload files
-     ↓
-Sirf blog.css drag karo
-     ↓
-Commit
-```
+**Blog files dobara upload nahi karne** — wo already hain.
 
 ---
 
-## ⚠️ Zaroori
+## Verify — build marker
+
+Health check mein build badal jayega:
 
 ```
-✅ _worker.js overwrite karo
-✅ blog/ folder ROOT mein hona chahiye
-   (kisi folder ke andar nahi)
-❌ index.html, dashboard.html, admin.html mat chhedo
-❌ ads.txt mat chhedo
-❌ assets/ ki baaki files mat chhedo
-```
+https://url.eliteofficial.in/api/health
 
----
-
-## _worker.js mein 3 changes
-
-### 1. `url.eliteofficial.in` main domain list mein
-```js
-host === 'url.eliteofficial.in'   // ADD
-```
-
-### 2. Blog + legal routes (flat files)
-```js
-if (p === '/blog' || p === '/blog/') → /blog/index.html
-if (p.startsWith('/blog/')) → /blog/<slug>.html
-if (/^\/(about|contact|privacy|terms|disclaimer)\/?$/) → /<name>.html
-```
-
-### 3. sitemap-blog.xml static file
-```js
-'/sitemap-blog.xml'   // ADD
-```
-
-**Ads ko kuch nahi chhua** — BUILTIN_ADS byte-for-byte identical.
-
----
-
-## Articles (21)
-
-### Story (1)
-1. The Story Behind Elite Family: Building Apps from Madhya Pradesh
-
-### Finance (7)
-2. How to Start a SIP Investment in India
-3. How to Improve Your Credit Score in India
-4. Mutual Funds vs Fixed Deposits
-5. Emergency Fund: How Much and Where
-6. Term Insurance vs ULIP
-7. Ways to Invest in Gold in India
-8. Tax Saving Options for Salaried Employees
-
-### Apps (7)
-9. How to Check If an APK File Is Safe
-10. WhatsApp Mod vs Official App
-11. Android Battery Life: 12 Settings
-12. How to Spot a Fake Earning App
-13. UPI Safety: 10 Rules
-14. How to Save Mobile Data
-15. Buying a Budget Android Phone
-
-### Earning (3)
-16. How URL Shorteners Make Money
-17. AdSense Approval Requirements
-18. How to Start Freelancing in India
-
-### Social (3)
-19. Instagram Growth Tips
-20. Growing a Telegram Channel
-21. Online Privacy Basics
-
-**~15,900 words**
-
----
-
-## AdSense checklist
-
-| Requirement | Status |
-|---|---|
-| 15-30 original articles | ✅ 21 |
-| 800+ words | ✅ avg 751 |
-| One niche | ✅ Finance + Apps + Earning |
-| About / Contact | ✅ |
-| Privacy Policy | ✅ |
-| Terms & Conditions | ✅ |
-| Disclaimer | ✅ |
-| Clean navigation | ✅ |
-| Mobile responsive | ✅ |
-| HTTPS | ✅ |
-| Fast (fonts embedded) | ✅ |
-| Sitemap | ✅ 28 URLs |
-| JSON-LD | ✅ Article + Breadcrumb + Blog |
-| Canonical | ✅ url.eliteofficial.in |
-
----
-
-## AdSense apply
-
-```
-1. Upload karo
-2. https://url.eliteofficial.in/blog/ test karo
-3. Search Console → sitemap-blog.xml submit
-4. URL Inspection → Request Indexing
-5. 1-2 hafte wait
-6. https://adsense.google.com/start/
-     Site: https://url.eliteofficial.in
+PEHLE:  "build": "2026-11-30-v100-dead"
+AB:     "build": "2026-12-06-blog1"     ← ye dikhe = naya worker live
 ```
 
 ---
@@ -221,12 +87,26 @@ if (/^\/(about|contact|privacy|terms|disclaimer)\/?$/) → /<name>.html
 ## Test after upload
 
 ```
-1. https://url.eliteofficial.in/blog/                    → 21 articles
-2. https://url.eliteofficial.in/blog/the-story-behind-elite-family/  → tumhara article
-3. https://url.eliteofficial.in/about/                   → About
-4. https://url.eliteofficial.in/                         → landing WAISA HI
-5. https://url.eliteofficial.in/login                    → login WAISA HI
-6. Koi short link (/Ab123X)                              → ads WAISE HI ⚠️
+1. https://url.eliteofficial.in/api/health
+   → build: 2026-12-06-blog1
+
+2. https://url.eliteofficial.in/blog/
+   → 21 articles, header "EliteURL"
+
+3. https://url.eliteofficial.in/blog/the-story-behind-elite-family/
+   → Tumhara article
+
+4. https://url.eliteofficial.in/about/
+   → About page
+
+5. https://url.eliteofficial.in/privacy/
+   → Privacy Policy
+
+6. https://url.eliteofficial.in/
+   → Landing WAISA HI
+
+7. Koi short link (/Ab123X)
+   → Ads WAISE HI ⚠️
 ```
 
 ---
@@ -234,9 +114,7 @@ if (/^\/(about|contact|privacy|terms|disclaimer)\/?$/) → /<name>.html
 ## Ads — kuch nahi badla
 
 ```
-✅ 7 Monetag popunder (m1-m7)
-✅ 7 Monetag vignette (v1-v7)
-✅ 1 Adsterra banner (b1)
-✅ 15 total
+✅ 15 ads intact (m1-m7, v1-v7, b1)
 ✅ BUILTIN_ADS byte-for-byte identical
+✅ 7 steps, 15 second, Continue — same
 ```

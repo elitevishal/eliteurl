@@ -647,34 +647,24 @@ ${BUILTIN_ADS.map((a) => a.snippet).join('\n')}
         } catch (e) {}
         return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain' } });
       }
-      // ---- blog + legal pages (flat files, clean URLs) ----
-      if (p === '/blog' || p === '/blog/') {
-        try {
-          const r = await env.ASSETS.fetch(new Request(new URL('/blog/index.html', url.origin).toString(), request));
-          if (r && r.status < 400) return r;
-        } catch (e) {}
-        return new Response('Blog not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
-      }
-      if (p.startsWith('/blog/')) {
-        const seg = p.slice(6).replace(/\/$/, '');
-        if (seg && seg.indexOf('/') === -1) {
-          const tries = ['/blog/' + seg + '.html', '/blog/' + seg + '/index.html'];
-          for (let i2 = 0; i2 < tries.length; i2++) {
-            try {
-              const r = await env.ASSETS.fetch(new Request(new URL(tries[i2], url.origin).toString(), request));
-              if (r && r.status < 400) return r;
-            } catch (e) {}
-          }
-        }
-        return new Response('Article not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
-      }
-      if (/^\/(about|contact|privacy|terms|disclaimer)\/?$/.test(p)) {
-        const nm = p.replace(/\//g, '');
-        for (let i3 = 0; i3 < 2; i3++) {
-          const f = i3 === 0 ? '/' + nm + '.html' : '/' + nm + '/index.html';
+      // ---- blog + legal pages (pretty URLs, flat files) ----
+      if (p === '/blog' || p.startsWith('/blog/') || /^\/(about|contact|privacy|terms|disclaimer)\/?$/.test(p)) {
+        const bare = p.replace(/\/$/, '');
+        const cands = [p, bare, bare + '/', bare + '.html', bare + '/index.html'];
+        const seen = {};
+        for (let ci = 0; ci < cands.length; ci++) {
+          const c = cands[ci];
+          if (seen[c]) continue;
+          seen[c] = 1;
           try {
-            const r = await env.ASSETS.fetch(new Request(new URL(f, url.origin).toString(), request));
-            if (r && r.status < 400) return r;
+            const r = await env.ASSETS.fetch(new Request(new URL(c, url.origin).toString(), request));
+            if (r && r.status === 200) {
+              const ct = String(r.headers.get('content-type') || '');
+              if (ct.indexOf('text/html') > -1 || !ct) {
+                return new Response(r.body, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' } });
+              }
+              return r;
+            }
           } catch (e) {}
         }
         return new Response('Page not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
@@ -971,7 +961,7 @@ async function api(request, env, url) {
   }
 
   if (p === '/api/health') {
-    const out = { ok: true, build: '2026-11-30-v100-dead', db: false, tables: 0, resend: !!env.RESEND_API_KEY, owner_email: !!env.OWNER_EMAIL, api_key: !!env.API_KEY, mail_from: env.MAIL_FROM || null };
+    const out = { ok: true, build: '2026-12-06-blog1', db: false, tables: 0, resend: !!env.RESEND_API_KEY, owner_email: !!env.OWNER_EMAIL, api_key: !!env.API_KEY, mail_from: env.MAIL_FROM || null };
     try {
       const t = await env.DB.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE type='table'").first();
       out.db = true; out.tables = t ? t.c : 0;
@@ -1712,7 +1702,7 @@ async function api(request, env, url) {
       const sample = active.length ? active[0] : null;
       return json({
         ok: true,
-        build: '2026-11-30-v100-dead',
+        build: '2026-12-06-blog1',
         total: zones.length,
         active: active.length,
         zones,
@@ -1926,7 +1916,7 @@ async function api(request, env, url) {
         len: (z.snippet || '').length,
         head: String(z.snippet || '').slice(0, 45)
       }));
-      return json({ ok: true, build: '2026-11-30-v100-dead', zones });
+      return json({ ok: true, build: '2026-12-06-blog1', zones });
     }
     if (p === '/api/admin/zones' && m === 'POST') {
       const b = await request.json().catch(() => ({}));
