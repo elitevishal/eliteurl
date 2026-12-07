@@ -2666,6 +2666,7 @@ body{margin:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Robo
 
 ${B1}
 ${B2}
+${P1}
 ${VIG}
 
 <div class="line" id="adline">
@@ -2677,20 +2678,18 @@ ${VIG}
   <button class="nextbtn" id="nextbtn">${nextLabel} ↓</button>
 </div>
 
+${B3}
+${B4}
+
 <div class="wrap"><div class="sec"><h2>${c1.h}</h2>${c1.b}</div></div>
 
 <div class="wrap"><div class="sec"><h2>${c2.h}</h2>${c2.b}</div></div>
 
 <div class="wrap"><div class="sec"><h2>${c3.h}</h2>${c3.b}</div></div>
 
-${B3}
-${B4}
-
 <div class="bottom" id="bottom">
   ${S1}
   ${S2}
-  ${S3}
-  ${S4}
   <div class="stat">Step ${n} of ${total} — scroll down to continue</div>
   <div class="spinrow" id="spinrow"><span class="spin"></span> Preparing your link</div>
   <button class="bigbtn" id="go" data-next="${nextUrl || ''}">Please wait…</button>

@@ -1,72 +1,64 @@
-# FIX 7 — code page par dikhna (asli bug)
+# FIX 9 — layout pahle jaisa
 
-## Kya hua tha
-
-Meri galti. Popunder ka code page mein is tarah daala tha:
+## Layout ab bilkul pahle jaisa
 
 ```
-var POPQ = ${JSON.stringify(POP_LIST)};
+${B1}        <- banner slot 1
+${B2}        <- banner slot 2
+${P1}        <- popunder slot (khali, kyunki popunder ab ad-click par)
+${VIG}       <- vignette (full screen, close button ke saath)
+
+"Click the @d above and wait 15 seconds"
+[Next ↓]
+
+${B3}        <- banner slot 3
+${B4}        <- banner slot 4
+
+ARTICLE (c1, c2, c3)
+
+${S1}        <- banner slot 5
+${S2}        <- banner slot 6
+[Please wait...] -> [Continue]
 ```
 
-Popunder snippet ke andar `<script>` aur `</script>` hote hain.
-JSON string ke andar wo literal aa jate hain:
-
-```
-var POPQ = ["<script>(function(s){...})()</script>"];
-```
-
-Browser `<script>` tag ke andar `</script>` dekh leta hai
-aur outer script wahin band kar deta hai.
-
-**Result:**
-```
-Outer script toot gaya
-     ↓
-Baaki saara JS page par TEXT ban ke dikhne laga
-     ↓
-═══════════════════════════════════════
-Isliye:
-  • Code page par dikha
-  • 15 second baad Next button nahi aaya (JS mar gaya)
-  • Vignette ad nahi aaya (JS mar gaya)
-═══════════════════════════════════════
-```
-
-Ek bug, teen problem.
+Ye wahi order hai jo pehle tha.
 
 ---
 
-## Fix
+## Ek page par kitne ads dikhte hain — sach
 
-`<` ko `\u003c` mein badal diya:
+Tumhare paas abhi **1 Adsterra banner zone** hai.
 
-```js
-var POPQ = ${JSON.stringify(POP_LIST).replace(/</g, "\\u003c")};
-```
+| Ad type | Kitne hain | Page par kya hota hai |
+|---|---|---|
+| Adsterra banner | 1 zone | 1 banner dikhta hai |
+| Monetag vignette | 7 | 1 full-screen ad (close button ke saath) |
+| Monetag popunder | 7 | 1 background tab (ad click par) |
 
-Ab HTML mein aisa jata hai:
+**Page par 6 banner SLOT hain, par banner sirf 1 dikhta hai.**
 
-```
-["\u003cscript>(function(s){...})()\u003c/script>"]
-```
-
-Koi literal `</script>` nahi — outer script safe.
-JS jab parse karta hai to `\u003c` wapas `<` ban jata hai. Kaam same.
-
-**Test kiya:** script blocks intact, code leak nahi.
+Kyun: wahi ek zone 6 baar repeat hota hai. Adsterra ek hi baar render karta hai.
 
 ---
 
-## Ab kya sahi hoga
+## 6 banner dikhane ke liye kya chahiye
+
+Adsterra mein 6 alag banner zones banao:
 
 ```
-✅ 15 second baad Next button aayega
-✅ Vignette ad (close button wala) aayega
-✅ Code page par nahi dikhega
-✅ Khali jagah click par ad nahi khulega
-✅ Next/Continue par ad nahi khulega
-✅ "Click the @d above and wait 15 seconds" dikhega
+publishers.adsterra.com
+   -> Websites -> site chuno
+   -> Add new ad unit
+   -> Banner 300x250
+   -> Name: Banner 1
+   -> Create -> code copy
+   -> Repeat: Banner 2, 3, 4, 5, 6
 ```
+
+Har zone ka code alag hoga. Saare 6 codes bhejo.
+Main BUILTIN_ADS mein daal dunga.
+
+**Tab:** 6 banner dikhenge, 6 slot bhar jayenge.
 
 ---
 
@@ -74,10 +66,9 @@ JS jab parse karta hai to `\u003c` wapas `<` ban jata hai. Kaam same.
 
 ```
 15 ads intact
-m1..m7  Monetag popunder  (sirf ad click par)
-v1..v7  Monetag vignette  (page load par, close button ke saath)
+m1..m7  Monetag popunder
+v1..v7  Monetag vignette
 b1      Adsterra banner
-BUILTIN_ADS block: 4,761 chars — same
 ```
 
 ---
@@ -88,7 +79,8 @@ BUILTIN_ADS block: 4,761 chars — same
 https://github.com/elitevishal/eliteurl/upload/main
    -> _worker.js  REPLACE
    -> Commit
-   -> Cloudflare -> Purge Cache
+   -> Cloudflare -> Purge Everything
+   -> Phone browser cache clear
 ```
 
 ---
@@ -98,27 +90,5 @@ https://github.com/elitevishal/eliteurl/upload/main
 ```
 https://url.eliteofficial.in/api/health
 
-build: 2026-12-07-blog7
-```
-
----
-
-## Test
-
-```
-1. Short link kholo
-   -> Code nahi dikhega
-   -> "Click the @d above and wait 15 seconds" dikhega
-
-2. 15 second wait karo
-   -> Next button aayega
-
-3. Next dabao
-   -> Ad nahi khulega, seedha next step
-
-4. Vignette ad
-   -> Full screen ad aayega close button ke saath
-
-5. Khali jagah click karo
-   -> Koi ad nahi
+build: 2026-12-07-blog10
 ```
