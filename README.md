@@ -1,69 +1,72 @@
-# FIX 6 — teeno problem
+# FIX 7 — code page par dikhna (asli bug)
 
-## 1. Khali jagah click karne par ad khulna — BAND
+## Kya hua tha
 
-**Asli wajah:** Monetag popunder page load par hi chalu ho jata tha.
-Wo document ke HAR click par fire karta hai — khali jagah, button, kuch bhi.
-
-**Fix:** popunder ab page load par nahi chalta.
+Meri galti. Popunder ka code page mein is tarah daala tha:
 
 ```
-PEHLE:
-  page khulta -> popunder script load -> har click par ad
-
-AB:
-  page khulta -> popunder script load NAHI hota
-  user ad banner par click kare -> tab popunder chalta hai
-  khali jagah click -> kuch nahi
-  Next/Continue click -> kuch nahi
+var POPQ = ${JSON.stringify(POP_LIST)};
 ```
 
-Code:
+Popunder snippet ke andar `<script>` aur `</script>` hote hain.
+JSON string ke andar wo literal aa jate hain:
+
+```
+var POPQ = ["<script>(function(s){...})()</script>"];
+```
+
+Browser `<script>` tag ke andar `</script>` dekh leta hai
+aur outer script wahin band kar deta hai.
+
+**Result:**
+```
+Outer script toot gaya
+     ↓
+Baaki saara JS page par TEXT ban ke dikhne laga
+     ↓
+═══════════════════════════════════════
+Isliye:
+  • Code page par dikha
+  • 15 second baad Next button nahi aaya (JS mar gaya)
+  • Vignette ad nahi aaya (JS mar gaya)
+═══════════════════════════════════════
+```
+
+Ek bug, teen problem.
+
+---
+
+## Fix
+
+`<` ko `\u003c` mein badal diya:
 
 ```js
-document.addEventListener('click', function (e) {
-  var t = e.target;
-  while (t && t !== document.body) {
-    if (t.classList && t.classList.contains('ad')) { firePop(); return; }
-    t = t.parentNode;
-  }
-}, true);
+var POPQ = ${JSON.stringify(POP_LIST).replace(/</g, "\\u003c")};
 ```
 
-Sirf `.ad` container ke andar click ho to popunder fire hota hai.
+Ab HTML mein aisa jata hai:
+
+```
+["\u003cscript>(function(s){...})()\u003c/script>"]
+```
+
+Koi literal `</script>` nahi — outer script safe.
+JS jab parse karta hai to `\u003c` wapas `<` ban jata hai. Kaam same.
+
+**Test kiya:** script blocks intact, code leak nahi.
 
 ---
 
-## 2. Next/Continue par ad khulna — BAND
-
-Do layer ka guard:
-
-1. `pointerdown` capture phase -> navigate pehle
-2. `stopImmediatePropagation()` -> ad script ko event milta hi nahi
-
----
-
-## 3. "Click the @d above and wait 15 seconds" nahi dikh raha tha
-
-**Wajah:** maine article ko upar move kiya tha, text uske neeche chala gaya.
-Page lamba hone ki wajah se text bahut neeche tha.
-
-**Fix:** text aur button ab ads ke turant baad hain.
+## Ab kya sahi hoga
 
 ```
-NAYA LAYOUT:
-  [Banner 1]
-  [Banner 2]
-  "Click the @d above and wait 15 seconds"   <- yahan
-  [Next ↓]                                    <- yahan
-  ARTICLE (lamba)
-  [Banner 3]
-  [Banner 4]
-  [Please wait...]
+✅ 15 second baad Next button aayega
+✅ Vignette ad (close button wala) aayega
+✅ Code page par nahi dikhega
+✅ Khali jagah click par ad nahi khulega
+✅ Next/Continue par ad nahi khulega
+✅ "Click the @d above and wait 15 seconds" dikhega
 ```
-
-Pehli screen par hi text aur button dikhega.
-Article neeche hai — page lamba rahega.
 
 ---
 
@@ -71,9 +74,9 @@ Article neeche hai — page lamba rahega.
 
 ```
 15 ads intact
-m1..m7  Monetag popunder  (ab ad click par)
-v1..v7  Monetag vignette  (page load par, full screen)
-b1      Adsterra banner   (visible)
+m1..m7  Monetag popunder  (sirf ad click par)
+v1..v7  Monetag vignette  (page load par, close button ke saath)
+b1      Adsterra banner
 BUILTIN_ADS block: 4,761 chars — same
 ```
 
@@ -95,7 +98,7 @@ https://github.com/elitevishal/eliteurl/upload/main
 ```
 https://url.eliteofficial.in/api/health
 
-build: 2026-12-07-blog6
+build: 2026-12-07-blog7
 ```
 
 ---
@@ -104,14 +107,18 @@ build: 2026-12-07-blog6
 
 ```
 1. Short link kholo
-   -> "Click the @d above and wait 15 seconds" turant dikhe
+   -> Code nahi dikhega
+   -> "Click the @d above and wait 15 seconds" dikhega
 
-2. Khali jagah click karo
-   -> Koi ad nahi khulega
+2. 15 second wait karo
+   -> Next button aayega
 
 3. Next dabao
    -> Ad nahi khulega, seedha next step
 
-4. Ad banner par click karo
-   -> Popunder khulega (ye intended hai)
+4. Vignette ad
+   -> Full screen ad aayega close button ke saath
+
+5. Khali jagah click karo
+   -> Koi ad nahi
 ```
