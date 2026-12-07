@@ -1,100 +1,62 @@
-# Step page — ab LAMBA, article ke saath (ShortIN jaisa)
+# FIX 4 — Page lamba + click hijack band
 
-## Problem
+## 1. Page chhota dikh raha tha
 
-Step page bahut chhota tha — ek scroll mein khatam. Bas ads + "PLEASE WAIT".
+Article page ke NEECHE tha — next button ke baad.
 
-Reference site (ShortIN) par har step page par **poora article** hota hai.
+```
+PEHLE (order):
+  ads
+  "Click the ad above"
+  [Next ↓]
+  ads
+  ARTICLE        <- yahan tha, neeche
+  [Please wait]
+
+AB (order):
+  ads
+  ARTICLE        <- ab UPAR hai
+  ads
+  "Scroll down and wait"
+  [Next ↓]
+  [Please wait]
+```
+
+Ab pehli screen par hi article dikhega — page lamba lagega.
 
 ---
 
-## Fix — `_worker.js` (sirf 1 file)
+## 2. Next/Continue par ad khul raha tha
 
-### 1. `STEP_CONTENT` — 21 poore articles
+Monetag popunder document ke har click par fire hota hai.
+Button click bhi usi mein aa jata tha — ad khul jata tha.
 
-```
-PEHLE:  7 chhote blocks (~150 words each)
-AB:     21 poore articles (~750 words each)
-        Total: 15,909 words
-```
-
-Har step page par **ek poora article** dikhega, ads ke saath.
-
-### 2. Ek article per page
+**Fix:** button par capture-phase guard lagaya.
 
 ```js
-const art = STEP_CONTENT[(n - 1) % STEP_CONTENT.length];
-const c1 = { h: maskAd(art.h), b: maskAd(art.b) };
-const c2 = { h: '', b: '' };
-const c3 = { h: '', b: '' };
+[btn, nextBtn].forEach(function (el) {
+  ['pointerdown','touchstart','mousedown','click'].forEach(function (ev) {
+    el.addEventListener(ev, function (e) { e.stopPropagation(); }, true);
+  });
+});
 ```
 
-**Step 1** → article #1
-**Step 2** → article #2
-**Step 3** → article #3
-...
-**Step 7** → article #7
+Capture phase document se pehle chalta hai.
+`stopPropagation()` se click document tak pahunchta hi nahi.
 
-Har step par **alag article** — content hamesha fresh.
-
-### 3. CSS — article styling
-
-```css
-.sec h3      — sub-headings
-.sec .note   — highlight boxes
-.sec .cards  — mini cards
-.sec ol      — numbered lists
-```
+**Result:** button dabao -> ad nahi khulega, seedha next step.
 
 ---
 
-## Ads — bilkul same
+## Ads — kuch nahi badla
 
 ```
-✅ 7 Monetag popunder (m1-m7)
-✅ 7 Monetag vignette (v1-v7)
-✅ 1 Adsterra banner (b1)
-✅ Total: 15
-✅ BUILTIN_ADS block: 4,761 chars — byte-for-byte identical
+15 ads intact
+m1..m7  Monetag popunder
+v1..v7  Monetag vignette
+b1      Adsterra banner
+BUILTIN_ADS block: 4,761 chars — same
 ```
-
-**Ads ka code ek byte bhi nahi badla.**
-
----
-
-## Page ka layout — ab
-
-```
-┌─────────────────────────────────┐
-│  Step 1 / 7                     │
-│                                 │
-│  [Ad banner 1]                  │
-│  [Ad banner 2]                  │
-│                                 │
-│  ─────────────────────────────  │
-│  How to Start a SIP Investment  │
-│  in India (Beginner Guide)      │
-│                                 │
-│  A Systematic Investment Plan,  │
-│  or SIP, is the simplest way... │
-│                                 │
-│  What exactly is a SIP?         │
-│  ─────────────────────          │
-│  A SIP is not a product...      │
-│                                 │
-│  [Ad banner 3]                  │
-│  [Ad banner 4]                  │
-│                                 │
-│  [Continue ↓]                   │
-│                                 │
-│  Step 1 of 7 — scroll down      │
-│  [PLEASE WAIT...]               │
-│                                 │
-│  Terms  Privacy  Help           │
-└─────────────────────────────────┘
-```
-
-**Ab page lamba hai — article padhne layak.**
 
 ---
 
@@ -102,25 +64,21 @@ Har step par **alag article** — content hamesha fresh.
 
 ```
 https://github.com/elitevishal/eliteurl/upload/main
-     ↓
-_worker.js  ← REPLACE
-     ↓
-Commit changes
-     ↓
-Cloudflare → Purge Cache
+     -> _worker.js  REPLACE
+     -> Commit
+     -> Cloudflare -> Purge Cache
 ```
 
-**Sirf 1 file. Aur kuch nahi.**
+Sirf 1 file.
 
 ---
 
-## Verify — build marker
+## Verify
 
 ```
 https://url.eliteofficial.in/api/health
 
-PEHLE:  "build": "2026-12-06-blog1"
-AB:     "build": "2026-12-06-blog2"    ← ye dikhe = naya worker live
+build: 2026-12-07-blog3    <- ye dikhe = naya live
 ```
 
 ---
@@ -128,51 +86,37 @@ AB:     "build": "2026-12-06-blog2"    ← ye dikhe = naya worker live
 ## Test
 
 ```
-1. Koi short link kholo
-   → Step 1 par POORA ARTICLE dikhna chahiye
-   → Page lamba — 2-3 scroll
+1. Short link kholo
+   -> Article upar dikhna chahiye
+   -> Page lamba
 
-2. Continue dabao → Step 2
-   → ALAG article dikhna chahiye
+2. Neeche scroll karo
+   -> [Next] button milega
 
-3. Ads check karo:
-   → Monetag popunder (background tab)
-   → Monetag vignette (full screen + close ✕)
-   → Adsterra banner
+3. Next dabao
+   -> Ad NAHI khulna chahiye
+   -> Seedha step 2 par jana chahiye
 
-4. 7 steps complete karo
-   → Destination par pahuncho
-
-5. /api/health
-   → build: 2026-12-06-blog2
+4. Ads check karo
+   -> Popunder (background tab)
+   -> Vignette (full screen + close)
+   -> Banner
 ```
 
 ---
 
-## Kya nahi badla
+## AdSense approval — sach
 
 ```
-✅ 7 steps
-✅ 15 second wait
-✅ Continue button
-✅ 15 ads
-✅ Earnings / withdrawal
-✅ Login / Dashboard / Admin
-✅ Blog pages (/blog, articles, legal)
-✅ Short links
-```
+Blog ready hai:
+  21 articles, 5 legal pages, sitemap, schema
 
----
+Par ye kaam abhi baaki hai:
+  1. Search Console me sitemap submit
+  2. URL Inspection -> Request Indexing
+  3. 1-2 hafte indexing ka wait
+  4. Phir AdSense apply
 
-## AdSense ke liye fayda
-
-**Step pages ab content-rich hain** — 750+ words per page.
-
-```
-AdSense reviewer dekhega:
-  "Is page par real content hai" ✅
-     ↓
-  Approval ka chance badhega
-     ↓
-  (ShortIN bilkul yahi karta hai)
+Approval Google deta hai — 2-4 hafte.
+Guarantee nahi, par saari requirements poori hain.
 ```

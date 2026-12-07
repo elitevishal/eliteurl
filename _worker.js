@@ -961,7 +961,7 @@ async function api(request, env, url) {
   }
 
   if (p === '/api/health') {
-    const out = { ok: true, build: '2026-12-06-blog2', db: false, tables: 0, resend: !!env.RESEND_API_KEY, owner_email: !!env.OWNER_EMAIL, api_key: !!env.API_KEY, mail_from: env.MAIL_FROM || null };
+    const out = { ok: true, build: '2026-12-07-blog3', db: false, tables: 0, resend: !!env.RESEND_API_KEY, owner_email: !!env.OWNER_EMAIL, api_key: !!env.API_KEY, mail_from: env.MAIL_FROM || null };
     try {
       const t = await env.DB.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE type='table'").first();
       out.db = true; out.tables = t ? t.c : 0;
@@ -1702,7 +1702,7 @@ async function api(request, env, url) {
       const sample = active.length ? active[0] : null;
       return json({
         ok: true,
-        build: '2026-12-06-blog2',
+        build: '2026-12-07-blog3',
         total: zones.length,
         active: active.length,
         zones,
@@ -1916,7 +1916,7 @@ async function api(request, env, url) {
         len: (z.snippet || '').length,
         head: String(z.snippet || '').slice(0, 45)
       }));
-      return json({ ok: true, build: '2026-12-06-blog2', zones });
+      return json({ ok: true, build: '2026-12-07-blog3', zones });
     }
     if (p === '/api/admin/zones' && m === 'POST') {
       const b = await request.json().catch(() => ({}));
@@ -2666,23 +2666,23 @@ ${B2}
 ${P1}
 ${VIG}
 
+<div class="wrap"><div class="sec"><h2>${c1.h}</h2>${c1.b}</div></div>
+
+<div class="wrap"><div class="sec"><h2>${c2.h}</h2>${c2.b}</div></div>
+
+<div class="wrap"><div class="sec"><h2>${c3.h}</h2>${c3.b}</div></div>
+
+${B3}
+${B4}
+
 <div class="line" id="adline">
-  Click the @d above 👆 and wait ${countdown} seconds
+  Scroll down and wait ${countdown} seconds
   <small>The button appears automatically</small>
 </div>
 
 <div class="nextwrap hide" id="nextwrap">
   <button class="nextbtn" id="nextbtn">${nextLabel} ↓</button>
 </div>
-
-${B3}
-${B4}
-
-<div class="wrap"><div class="sec"><h2>${c1.h}</h2>${c1.b}</div></div>
-
-<div class="wrap"><div class="sec"><h2>${c2.h}</h2>${c2.b}</div></div>
-
-<div class="wrap"><div class="sec"><h2>${c3.h}</h2>${c3.b}</div></div>
 
 <div class="bottom" id="bottom">
   ${S1}
@@ -2798,6 +2798,16 @@ ${B4}
       if (th2) th2.style.display = 'block';
     }, 700);
   }
+  // ad scripts ko button ka click hijack karne se roko
+  try {
+    [btn, nextBtn].forEach(function (el) {
+      if (!el) return;
+      ['pointerdown', 'touchstart', 'mousedown', 'click'].forEach(function (ev) {
+        el.addEventListener(ev, function (e) { e.stopPropagation(); }, true);
+      });
+    });
+  } catch (e) {}
+
   nextBtn.__act = function(){ doScroll(); };
   nextBtn.addEventListener('pointerdown', doScroll, { passive:false });
   nextBtn.addEventListener('touchstart', doScroll, { passive:false });
