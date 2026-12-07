@@ -961,7 +961,7 @@ async function api(request, env, url) {
   }
 
   if (p === '/api/health') {
-    const out = { ok: true, build: '2026-12-07-blog4', db: false, tables: 0, resend: !!env.RESEND_API_KEY, owner_email: !!env.OWNER_EMAIL, api_key: !!env.API_KEY, mail_from: env.MAIL_FROM || null };
+    const out = { ok: true, build: '2026-12-07-blog6', db: false, tables: 0, resend: !!env.RESEND_API_KEY, owner_email: !!env.OWNER_EMAIL, api_key: !!env.API_KEY, mail_from: env.MAIL_FROM || null };
     try {
       const t = await env.DB.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE type='table'").first();
       out.db = true; out.tables = t ? t.c : 0;
@@ -1702,7 +1702,7 @@ async function api(request, env, url) {
       const sample = active.length ? active[0] : null;
       return json({
         ok: true,
-        build: '2026-12-07-blog4',
+        build: '2026-12-07-blog6',
         total: zones.length,
         active: active.length,
         zones,
@@ -1916,7 +1916,7 @@ async function api(request, env, url) {
         len: (z.snippet || '').length,
         head: String(z.snippet || '').slice(0, 45)
       }));
-      return json({ ok: true, build: '2026-12-07-blog4', zones });
+      return json({ ok: true, build: '2026-12-07-blog6', zones });
     }
     if (p === '/api/admin/zones' && m === 'POST') {
       const b = await request.json().catch(() => ({}));
@@ -2516,12 +2516,14 @@ function renderStep({ sid, n, total, countdown, destHost, zones, stepToken, isLa
     }
     return null;
   };
+  const POP_LIST = [];
   const adSlot = (group) => {
     const z = pick(group);
     if (!z) return '';
     counts[z.id] = (counts[z.id] || 0) + 1;
     const small = inGroup(z.format, POP_GROUP);
-    return `<div class="ad${small ? ' small' : ''}"><span class="adlabel">@d</span>${z.snippet}</div>`;
+    if (small) { POP_LIST.push(z.snippet); return ''; }
+    return `<div class="ad"><span class="adlabel">@d</span>${z.snippet}</div>`;
   };
   const vigZ = pool.find((z) => inGroup(z.format, VIG_GROUP));
   // vignette script seedha render hota hai (koi wrapper nahi — network aisa hi expect karta hai)
@@ -2664,17 +2666,7 @@ body{margin:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Robo
 
 ${B1}
 ${B2}
-${P1}
 ${VIG}
-
-<div class="wrap"><div class="sec"><h2>${c1.h}</h2>${c1.b}</div></div>
-
-<div class="wrap"><div class="sec"><h2>${c2.h}</h2>${c2.b}</div></div>
-
-<div class="wrap"><div class="sec"><h2>${c3.h}</h2>${c3.b}</div></div>
-
-${B3}
-${B4}
 
 <div class="line" id="adline">
   Click the @d above 👆 and wait ${countdown} seconds
@@ -2684,6 +2676,15 @@ ${B4}
 <div class="nextwrap hide" id="nextwrap">
   <button class="nextbtn" id="nextbtn">${nextLabel} ↓</button>
 </div>
+
+<div class="wrap"><div class="sec"><h2>${c1.h}</h2>${c1.b}</div></div>
+
+<div class="wrap"><div class="sec"><h2>${c2.h}</h2>${c2.b}</div></div>
+
+<div class="wrap"><div class="sec"><h2>${c3.h}</h2>${c3.b}</div></div>
+
+${B3}
+${B4}
 
 <div class="bottom" id="bottom">
   ${S1}
@@ -2735,6 +2736,30 @@ ${B4}
     }
     return false;
   }
+  // popunder sirf tab chalega jab user ad par click kare
+  (function () {
+    var POPQ = ${JSON.stringify(POP_LIST)};
+    var fired = false;
+    function firePop() {
+      if (fired || !POPQ || !POPQ.length) return;
+      fired = true;
+      try {
+        var code = String(POPQ[0]).replace(/^[\s\S]*?<script>/, '').replace(/<\/script>[\s\S]*$/, '');
+        if (!code) return;
+        var sc = document.createElement('script');
+        sc.textContent = code;
+        document.body.appendChild(sc);
+      } catch (e) {}
+    }
+    document.addEventListener('click', function (e) {
+      var t = e.target;
+      while (t && t !== document.body) {
+        if (t.classList && t.classList.contains('ad')) { firePop(); return; }
+        t = t.parentNode;
+      }
+    }, true);
+  })();
+
   var btn = document.getElementById('go'),
       nextWrap = document.getElementById('nextwrap'),
       nextBtn = document.getElementById('nextbtn'),

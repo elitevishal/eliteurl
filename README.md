@@ -1,70 +1,69 @@
-# FIX 5 — 3 problems fix
+# FIX 6 — teeno problem
 
-## 1. "Click the @d above and wait 15 seconds" wapas
+## 1. Khali jagah click karne par ad khulna — BAND
 
-Text wapas aa gaya. "ad" ki jagah "@d" mask hai, jaisa tumne bola tha.
+**Asli wajah:** Monetag popunder page load par hi chalu ho jata tha.
+Wo document ke HAR click par fire karta hai — khali jagah, button, kuch bhi.
 
----
+**Fix:** popunder ab page load par nahi chalta.
 
-## 2. Next/Continue par ad khulna
+```
+PEHLE:
+  page khulta -> popunder script load -> har click par ad
 
-**Pehle:** sirf `click` par guard tha.
-Ad script `pointerdown`/`touchstart` par bhi fire karta hai.
-Wo button dabane se pehle chal jata tha.
+AB:
+  page khulta -> popunder script load NAHI hota
+  user ad banner par click kare -> tab popunder chalta hai
+  khali jagah click -> kuch nahi
+  Next/Continue click -> kuch nahi
+```
 
-**Ab:** `pointerdown` aur `touchstart` par bhi capture-phase guard:
+Code:
 
 ```js
-btn.addEventListener('pointerdown', function(e){
-  e.preventDefault();
-  e.stopPropagation();
-  e.stopImmediatePropagation();
-  goNext();          // <- pehle navigate
+document.addEventListener('click', function (e) {
+  var t = e.target;
+  while (t && t !== document.body) {
+    if (t.classList && t.classList.contains('ad')) { firePop(); return; }
+    t = t.parentNode;
+  }
 }, true);
 ```
 
-`capture: true` matlab ye handler document se PEHLE chalta hai.
-`stopImmediatePropagation()` matlab ad script ko event milta hi nahi.
-
-**Result:** button dabao -> seedha next step. Ad nahi khulega.
+Sirf `.ad` container ke andar click ho to popunder fire hota hai.
 
 ---
 
-## 3. Ads kam dikhna
+## 2. Next/Continue par ad khulna — BAND
 
-**Asli wajah:** tumhare paas sirf 1 Adsterra banner zone hai (`b1`).
+Do layer ka guard:
 
-```
-Page par 8 banner slot hain
-     ↓
-Par sirf 1 hi ad zone hai
-     ↓
-Wahi ek zone 8 baar repeat hota hai
-     ↓
-Adsterra ek hi baar render karta hai
-     ↓
-═══════════════════════════════════════
-Isliye 1 banner dikhta hai, 8 nahi
-═══════════════════════════════════════
-```
+1. `pointerdown` capture phase -> navigate pehle
+2. `stopImmediatePropagation()` -> ad script ko event milta hi nahi
 
-**Fix:** Adsterra mein 4-6 alag banner zones banao (300x250), codes bhejo.
-Main unhe add kar dunga. Tab 4-6 banner dikhenge.
+---
 
-### Adsterra mein zone kaise banaye
+## 3. "Click the @d above and wait 15 seconds" nahi dikh raha tha
+
+**Wajah:** maine article ko upar move kiya tha, text uske neeche chala gaya.
+Page lamba hone ki wajah se text bahut neeche tha.
+
+**Fix:** text aur button ab ads ke turant baad hain.
 
 ```
-publishers.adsterra.com
-   -> Websites -> apni site chuno
-   -> Add new ad unit
-   -> Format: Banner 300x250
-   -> Name: Banner 2
-   -> [Create]
-   -> Code copy karo
-   -> Repeat 4-5 baar (Banner 3, 4, 5, 6)
+NAYA LAYOUT:
+  [Banner 1]
+  [Banner 2]
+  "Click the @d above and wait 15 seconds"   <- yahan
+  [Next ↓]                                    <- yahan
+  ARTICLE (lamba)
+  [Banner 3]
+  [Banner 4]
+  [Please wait...]
 ```
 
-Har zone ka code alag hoga. Sab bhej dena.
+Pehli screen par hi text aur button dikhega.
+Article neeche hai — page lamba rahega.
 
 ---
 
@@ -72,9 +71,9 @@ Har zone ka code alag hoga. Sab bhej dena.
 
 ```
 15 ads intact
-m1..m7  Monetag popunder
-v1..v7  Monetag vignette
-b1      Adsterra banner
+m1..m7  Monetag popunder  (ab ad click par)
+v1..v7  Monetag vignette  (page load par, full screen)
+b1      Adsterra banner   (visible)
 BUILTIN_ADS block: 4,761 chars — same
 ```
 
@@ -96,7 +95,7 @@ https://github.com/elitevishal/eliteurl/upload/main
 ```
 https://url.eliteofficial.in/api/health
 
-build: 2026-12-07-blog4
+build: 2026-12-07-blog6
 ```
 
 ---
@@ -105,13 +104,14 @@ build: 2026-12-07-blog4
 
 ```
 1. Short link kholo
-   -> "Click the @d above and wait 15 seconds" dikhna chahiye
+   -> "Click the @d above and wait 15 seconds" turant dikhe
 
-2. Next dabao
-   -> Ad NAHI khulna chahiye
-   -> Seedha next step
+2. Khali jagah click karo
+   -> Koi ad nahi khulega
 
-3. Continue dabao
-   -> Ad NAHI khulna chahiye
-   -> Seedha next step
+3. Next dabao
+   -> Ad nahi khulega, seedha next step
+
+4. Ad banner par click karo
+   -> Popunder khulega (ye intended hai)
 ```
