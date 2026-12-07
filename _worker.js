@@ -961,7 +961,7 @@ async function api(request, env, url) {
   }
 
   if (p === '/api/health') {
-    const out = { ok: true, build: '2026-12-07-blog3', db: false, tables: 0, resend: !!env.RESEND_API_KEY, owner_email: !!env.OWNER_EMAIL, api_key: !!env.API_KEY, mail_from: env.MAIL_FROM || null };
+    const out = { ok: true, build: '2026-12-07-blog4', db: false, tables: 0, resend: !!env.RESEND_API_KEY, owner_email: !!env.OWNER_EMAIL, api_key: !!env.API_KEY, mail_from: env.MAIL_FROM || null };
     try {
       const t = await env.DB.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE type='table'").first();
       out.db = true; out.tables = t ? t.c : 0;
@@ -1702,7 +1702,7 @@ async function api(request, env, url) {
       const sample = active.length ? active[0] : null;
       return json({
         ok: true,
-        build: '2026-12-07-blog3',
+        build: '2026-12-07-blog4',
         total: zones.length,
         active: active.length,
         zones,
@@ -1916,7 +1916,7 @@ async function api(request, env, url) {
         len: (z.snippet || '').length,
         head: String(z.snippet || '').slice(0, 45)
       }));
-      return json({ ok: true, build: '2026-12-07-blog3', zones });
+      return json({ ok: true, build: '2026-12-07-blog4', zones });
     }
     if (p === '/api/admin/zones' && m === 'POST') {
       const b = await request.json().catch(() => ({}));
@@ -2531,6 +2531,7 @@ function renderStep({ sid, n, total, countdown, destHost, zones, stepToken, isLa
   const B3 = adSlot(BAN_GROUP), B4 = adSlot(BAN_GROUP);
   const P3 = adSlot(POP_GROUP), P4 = adSlot(POP_GROUP);
   const S1 = adSlot(BAN_GROUP), S2 = adSlot(BAN_GROUP);
+  const S3 = adSlot(BAN_GROUP), S4 = adSlot(BAN_GROUP);
 
   const maskAd = (s) => String(s)
     .replace(/\bAds\b/g, '@ds').replace(/\bads\b/g, '@ds')
@@ -2676,7 +2677,7 @@ ${B3}
 ${B4}
 
 <div class="line" id="adline">
-  Scroll down and wait ${countdown} seconds
+  Click the @d above 👆 and wait ${countdown} seconds
   <small>The button appears automatically</small>
 </div>
 
@@ -2687,6 +2688,8 @@ ${B4}
 <div class="bottom" id="bottom">
   ${S1}
   ${S2}
+  ${S3}
+  ${S4}
   <div class="stat">Step ${n} of ${total} — scroll down to continue</div>
   <div class="spinrow" id="spinrow"><span class="spin"></span> Preparing your link</div>
   <button class="bigbtn" id="go" data-next="${nextUrl || ''}">Please wait…</button>
@@ -2809,6 +2812,15 @@ ${B4}
   } catch (e) {}
 
   nextBtn.__act = function(){ doScroll(); };
+  // capture pointerdown -> ad script ko click milne se pehle hi navigate
+  nextBtn.addEventListener('pointerdown', function(e){
+    try { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); } catch (x) {}
+    doScroll(e);
+  }, true);
+  nextBtn.addEventListener('touchstart', function(e){
+    try { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); } catch (x) {}
+    doScroll(e);
+  }, { capture: true, passive: false });
   nextBtn.addEventListener('pointerdown', doScroll, { passive:false });
   nextBtn.addEventListener('touchstart', doScroll, { passive:false });
   nextBtn.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); doScroll(e); });
@@ -2840,6 +2852,15 @@ ${B4}
     });
   }
   btn.__act = function(){ goNext(); };
+  // capture pointerdown -> ad se pehle navigate
+  btn.addEventListener('pointerdown', function(e){
+    try { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); } catch (x) {}
+    goNext();
+  }, true);
+  btn.addEventListener('touchstart', function(e){
+    try { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); } catch (x) {}
+    goNext();
+  }, { capture: true, passive: false });
   btn.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); goNext(); });
   btn.addEventListener('pointerup', function(e){ e.stopPropagation(); goNext(); }, { passive:true });
   btn.addEventListener('touchend', function(e){ e.preventDefault(); e.stopPropagation(); goNext(); }, { passive:false });

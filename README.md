@@ -1,54 +1,74 @@
-# FIX 4 — Page lamba + click hijack band
+# FIX 5 — 3 problems fix
 
-## 1. Page chhota dikh raha tha
+## 1. "Click the @d above and wait 15 seconds" wapas
 
-Article page ke NEECHE tha — next button ke baad.
-
-```
-PEHLE (order):
-  ads
-  "Click the ad above"
-  [Next ↓]
-  ads
-  ARTICLE        <- yahan tha, neeche
-  [Please wait]
-
-AB (order):
-  ads
-  ARTICLE        <- ab UPAR hai
-  ads
-  "Scroll down and wait"
-  [Next ↓]
-  [Please wait]
-```
-
-Ab pehli screen par hi article dikhega — page lamba lagega.
+Text wapas aa gaya. "ad" ki jagah "@d" mask hai, jaisa tumne bola tha.
 
 ---
 
-## 2. Next/Continue par ad khul raha tha
+## 2. Next/Continue par ad khulna
 
-Monetag popunder document ke har click par fire hota hai.
-Button click bhi usi mein aa jata tha — ad khul jata tha.
+**Pehle:** sirf `click` par guard tha.
+Ad script `pointerdown`/`touchstart` par bhi fire karta hai.
+Wo button dabane se pehle chal jata tha.
 
-**Fix:** button par capture-phase guard lagaya.
+**Ab:** `pointerdown` aur `touchstart` par bhi capture-phase guard:
 
 ```js
-[btn, nextBtn].forEach(function (el) {
-  ['pointerdown','touchstart','mousedown','click'].forEach(function (ev) {
-    el.addEventListener(ev, function (e) { e.stopPropagation(); }, true);
-  });
-});
+btn.addEventListener('pointerdown', function(e){
+  e.preventDefault();
+  e.stopPropagation();
+  e.stopImmediatePropagation();
+  goNext();          // <- pehle navigate
+}, true);
 ```
 
-Capture phase document se pehle chalta hai.
-`stopPropagation()` se click document tak pahunchta hi nahi.
+`capture: true` matlab ye handler document se PEHLE chalta hai.
+`stopImmediatePropagation()` matlab ad script ko event milta hi nahi.
 
-**Result:** button dabao -> ad nahi khulega, seedha next step.
+**Result:** button dabao -> seedha next step. Ad nahi khulega.
 
 ---
 
-## Ads — kuch nahi badla
+## 3. Ads kam dikhna
+
+**Asli wajah:** tumhare paas sirf 1 Adsterra banner zone hai (`b1`).
+
+```
+Page par 8 banner slot hain
+     ↓
+Par sirf 1 hi ad zone hai
+     ↓
+Wahi ek zone 8 baar repeat hota hai
+     ↓
+Adsterra ek hi baar render karta hai
+     ↓
+═══════════════════════════════════════
+Isliye 1 banner dikhta hai, 8 nahi
+═══════════════════════════════════════
+```
+
+**Fix:** Adsterra mein 4-6 alag banner zones banao (300x250), codes bhejo.
+Main unhe add kar dunga. Tab 4-6 banner dikhenge.
+
+### Adsterra mein zone kaise banaye
+
+```
+publishers.adsterra.com
+   -> Websites -> apni site chuno
+   -> Add new ad unit
+   -> Format: Banner 300x250
+   -> Name: Banner 2
+   -> [Create]
+   -> Code copy karo
+   -> Repeat 4-5 baar (Banner 3, 4, 5, 6)
+```
+
+Har zone ka code alag hoga. Sab bhej dena.
+
+---
+
+## Ads — kuch nahi toota
 
 ```
 15 ads intact
@@ -64,12 +84,10 @@ BUILTIN_ADS block: 4,761 chars — same
 
 ```
 https://github.com/elitevishal/eliteurl/upload/main
-     -> _worker.js  REPLACE
-     -> Commit
-     -> Cloudflare -> Purge Cache
+   -> _worker.js  REPLACE
+   -> Commit
+   -> Cloudflare -> Purge Cache
 ```
-
-Sirf 1 file.
 
 ---
 
@@ -78,7 +96,7 @@ Sirf 1 file.
 ```
 https://url.eliteofficial.in/api/health
 
-build: 2026-12-07-blog3    <- ye dikhe = naya live
+build: 2026-12-07-blog4
 ```
 
 ---
@@ -87,36 +105,13 @@ build: 2026-12-07-blog3    <- ye dikhe = naya live
 
 ```
 1. Short link kholo
-   -> Article upar dikhna chahiye
-   -> Page lamba
+   -> "Click the @d above and wait 15 seconds" dikhna chahiye
 
-2. Neeche scroll karo
-   -> [Next] button milega
-
-3. Next dabao
+2. Next dabao
    -> Ad NAHI khulna chahiye
-   -> Seedha step 2 par jana chahiye
+   -> Seedha next step
 
-4. Ads check karo
-   -> Popunder (background tab)
-   -> Vignette (full screen + close)
-   -> Banner
-```
-
----
-
-## AdSense approval — sach
-
-```
-Blog ready hai:
-  21 articles, 5 legal pages, sitemap, schema
-
-Par ye kaam abhi baaki hai:
-  1. Search Console me sitemap submit
-  2. URL Inspection -> Request Indexing
-  3. 1-2 hafte indexing ka wait
-  4. Phir AdSense apply
-
-Approval Google deta hai — 2-4 hafte.
-Guarantee nahi, par saari requirements poori hain.
+3. Continue dabao
+   -> Ad NAHI khulna chahiye
+   -> Seedha next step
 ```
